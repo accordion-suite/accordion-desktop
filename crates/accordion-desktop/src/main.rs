@@ -17,7 +17,7 @@ mod tray;
 use std::sync::Arc;
 
 use accordion_sync::Reach;
-use accordion_sync::add::add as add_with_code;
+use accordion_sync::add::{BrowserSetup, add as add_with_code};
 use accordion_sync::oauth::{DESKTOP_CLIENT_ID, Pending};
 use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
 
@@ -51,6 +51,7 @@ fn main() {
             sign_in,
             cancel_sign_in,
             use_code,
+            use_setup,
             remove,
             open_folder,
             open_in_browser,
@@ -224,6 +225,58 @@ async fn use_code(
         .await
         .map_err(|err| err.to_string())?;
     state.add(&name, device, added)
+}
+
+/// What the proxy calls a setup's sign-in while it lasts.
+const SETTING_UP: &str = "setting-up";
+
+/// Adds an account with a setup an admin made for this computer (decision
+/// 25 in the `accordion` repo's `docs/decisions`). The browser opens at the
+/// sign-in page, or the welcome page for someone new, through the app's
+/// proxy and the setup's temporary tunnel, so it works from another home.
+/// The person signs in there as themselves, and allows this computer.
+#[tauri::command]
+async fn use_setup(
+    state: State<'_, Arc<App>>,
+    server: String,
+    code: String,
+    name: String,
+) -> Result<AccountView, String> {
+    check_name(&state, &name)?;
+    let Some(setup) = BrowserSetup::parse(&code) else {
+        return Err("That setup isn't complete. Copy all of it, then try again.".into());
+    };
+    let server = server.trim();
+    if !server.is_empty() && with_scheme(server) != setup.server {
+        return Err(format!("That setup is for {}, not {server}.", setup.server));
+    }
+    if state
+        .accounts()
+        .iter()
+        .any(|account| account.server == setup.server)
+    {
+        return Err(format!(
+            "This computer already has an account on {}.",
+            setup.server
+        ));
+    }
+    let device = accounts::device_name();
+    let pending = Pending::for_setup(DESKTOP_CLIENT_ID, &setup, &device, Reach::default())
+        .await
+        .map_err(|err| err.to_string())?;
+    // Until the app has its own key, the browser reaches the server the
+    // way this sign-in does.
+    state.browser.serve(SETTING_UP, pending.client().clone());
+    open(std::ffi::OsStr::new(&pending.url));
+    let finished = tokio::select! {
+        added = pending.finish() => added.map_err(|err| err.to_string()),
+        () = state.cancel_sign_in.notified() => Err("Signing in was canceled.".into()),
+    };
+    // The account is listed for the browser before the setup's sign-in is
+    // forgotten, so the setting stays as it is in between.
+    let added = finished.and_then(|added| state.add(&name, device, added));
+    state.browser.forget(SETTING_UP);
+    added
 }
 
 /// An address as typed, such as `ourhome.dedyn.io`, with `https://`.

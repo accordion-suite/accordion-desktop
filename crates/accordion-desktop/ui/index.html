@@ -34,12 +34,17 @@
         <input id="name" name="name" spellcheck="false" placeholder="Home" />
         <p class="hint" id="name-hint">File Explorer shows it as Accordion (Home).</p>
         <div id="by-code" hidden>
-          <label for="code">Code or setup</label>
+          <label for="code">Setup or code</label>
           <textarea id="code" name="code" rows="3" spellcheck="false"></textarea>
           <p class="hint">
-            In Accordion, go to <strong>Settings</strong> &gt; <strong>Apps and devices</strong>, and
-            select <strong>Add the Accordion app</strong>. Away from home, copy the whole setup under the
-            QR code. It already says which server it's for, so you can leave the address empty.
+            If your admin sent you a setup, paste all of it here. It already says which server it's
+            for, so you can leave the address empty.
+          </p>
+          <p class="hint">
+            To add this computer yourself, go to <strong>Settings</strong> &gt;
+            <strong>Apps and devices</strong> in Accordion, and select
+            <strong>Add the Accordion app</strong>. Away from home, copy the whole setup under the QR
+            code.
           </p>
         </div>
         <p class="error" id="add-error" role="alert"></p>
@@ -47,12 +52,12 @@
           <button type="submit" id="add-submit">Sign in with your browser</button>
           <button type="button" class="secondary" id="add-cancel" hidden>Cancel</button>
         </div>
-        <button type="button" class="link" id="toggle-code">Use a code instead</button>
+        <button type="button" class="link" id="toggle-code">Paste a setup or code instead</button>
       </form>
 
       <div id="waiting" class="card" hidden role="status">
         <h2>Finish signing in</h2>
-        <p>
+        <p id="waiting-text">
           Your browser opened Accordion's sign-in page. Sign in there, then select <strong>Allow</strong>.
           This window updates when you're done.
         </p>

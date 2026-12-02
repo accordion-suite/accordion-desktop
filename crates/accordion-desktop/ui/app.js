@@ -189,12 +189,29 @@ function setByCode(on) {
   byCode = on;
   $("by-code").hidden = !on;
   $("add-submit").textContent = on ? "Add account" : "Sign in with your browser";
-  $("toggle-code").textContent = on ? "Sign in with your browser instead" : "Use a code instead";
+  $("toggle-code").textContent = on ? "Sign in with your browser instead" : "Paste a setup or code instead";
 }
 
 function updateNameHint() {
   const name = $("name").value.trim() || "Home";
   $("name-hint").textContent = `File Explorer shows it as Accordion (${name}).`;
+}
+
+const SIGN_IN_WAITING =
+  "Your browser opened Accordion's sign-in page. Sign in there, then select Allow. " +
+  "This window updates when you're done.";
+
+/** Swaps the form for the card that waits for the browser. */
+function showWaiting(text) {
+  $("waiting-text").textContent = text;
+  $("add").hidden = true;
+  $("waiting").hidden = false;
+}
+
+/** Whether `text` is a setup an admin made for this computer, rather than
+ * a code or a code's setup. */
+function isBrowserSetup(text) {
+  return /^accordion:add\?(.*&)?setup=/.test(text);
 }
 
 async function add(event) {
@@ -209,7 +226,7 @@ async function add(event) {
     return;
   }
   if (byCode && !code) {
-    $("add-error").textContent = "Enter the code from Accordion, or paste its whole setup.";
+    $("add-error").textContent = "Paste the setup your admin sent you, or enter a code from Accordion.";
     $("code").focus();
     return;
   }
@@ -217,11 +234,19 @@ async function add(event) {
   $("add-submit").disabled = true;
   $("add-error").textContent = "";
   try {
-    if (byCode) {
+    if (byCode && isBrowserSetup(code)) {
+      // A setup an admin made for this computer signs in through the browser.
+      showWaiting(
+        /[?&]welcome=/.test(code)
+          ? "Your browser opened Accordion. Choose your password there, then select Allow. " +
+              "This window updates when you're done."
+          : SIGN_IN_WAITING,
+      );
+      await invoke("use_setup", { server, code, name });
+    } else if (byCode) {
       await invoke("use_code", { server, code, name });
     } else {
-      $("add").hidden = true;
-      $("waiting").hidden = false;
+      showWaiting(SIGN_IN_WAITING);
       await invoke("sign_in", { server, name });
     }
     $("waiting").hidden = true;
