@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::{Notify, mpsc};
 
 use crate::accounts::{self, Account, Secrets};
+use crate::browser::Browser;
 
 /// How often to look for changes on this computer, and on the server if
 /// live updates aren't coming through.
@@ -83,11 +84,17 @@ pub struct App {
     inner: Mutex<Inner>,
     /// Stops a sign-in through the browser that's waiting.
     pub cancel_sign_in: Notify,
+    /// The browser's way to each account's server.
+    pub browser: Browser,
 }
 
 impl App {
     pub fn new(handle: AppHandle) -> Result<Arc<Self>, String> {
         let accounts = accounts::load()?;
+        let browser = Browser::start();
+        for account in &accounts {
+            browser.expect(&account.id, &account.server);
+        }
         Ok(Arc::new(Self {
             handle,
             inner: Mutex::new(Inner {
@@ -95,6 +102,7 @@ impl App {
                 ..Inner::default()
             }),
             cancel_sign_in: Notify::new(),
+            browser,
         }))
     }
 
@@ -186,6 +194,8 @@ impl App {
             },
         )
         .map_err(|err| err.to_string())?;
+        // The browser's connections share the client's route and tunnel.
+        self.browser.serve(&account.id, client.clone());
         let state_path = accounts::state_path(&account);
         if let Some(dir) = state_path.parent() {
             std::fs::create_dir_all(dir)
@@ -308,6 +318,7 @@ impl App {
             inner.accounts.push(account.clone());
             accounts::save(&inner.accounts)?;
         }
+        self.browser.expect(&account.id, &account.server);
         crate::autostart::turn_on();
         if let Some(problem) = added.signed_in.tunnel_problem {
             self.set_status(&account.id, |status| {
@@ -342,6 +353,7 @@ impl App {
             inner.running.remove(id);
             inner.status.remove(id);
         }
+        self.browser.forget(id);
         #[cfg(windows)]
         if let Err(err) = crate::files::stop(&account) {
             eprintln!("couldn't take {} out of File Explorer: {err}", account.name);

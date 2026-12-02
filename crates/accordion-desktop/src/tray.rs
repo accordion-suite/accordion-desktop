@@ -20,6 +20,8 @@ pub fn create(app: &AppHandle, accounts: &[AccountView]) -> tauri::Result<()> {
             id => {
                 if let Some(account) = id.strip_prefix("open:") {
                     crate::open_folder_of(app, account);
+                } else if let Some(account) = id.strip_prefix("browse:") {
+                    crate::open_in_browser_of(app, account);
                 }
             }
         })
@@ -42,13 +44,22 @@ pub fn create(app: &AppHandle, accounts: &[AccountView]) -> tauri::Result<()> {
 
 fn menu(app: &AppHandle, accounts: &[AccountView]) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::new(app)?;
-    menu.append(&MenuItem::with_id(
-        app,
-        "show",
-        "Open Accordion",
-        true,
-        None::<&str>,
-    )?)?;
+    // Accordion in the default browser. With more than one account, each
+    // is named.
+    for view in accounts {
+        let label = if accounts.len() == 1 {
+            "Open Accordion".to_owned()
+        } else {
+            format!("Open Accordion ({})", view.account.name)
+        };
+        menu.append(&MenuItem::with_id(
+            app,
+            format!("browse:{}", view.account.id),
+            label,
+            true,
+            None::<&str>,
+        )?)?;
+    }
     for view in accounts {
         menu.append(&MenuItem::with_id(
             app,
@@ -59,6 +70,13 @@ fn menu(app: &AppHandle, accounts: &[AccountView]) -> tauri::Result<Menu<tauri::
         )?)?;
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&MenuItem::with_id(
+        app,
+        "show",
+        "Show sync status",
+        true,
+        None::<&str>,
+    )?)?;
     menu.append(&MenuItem::with_id(
         app,
         "quit",

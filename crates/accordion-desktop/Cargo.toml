@@ -32,6 +32,7 @@ tokio = { version = "1.53.3", features = ["macros", "rt-multi-thread", "sync", "
 cloud-files = { path = "../cloud-files", version = "0.1.0" }
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
+    "Win32_Networking_WinInet",
     "Win32_Security_Credentials",
     "Win32_System_Registry",
     "Win32_UI_Shell",

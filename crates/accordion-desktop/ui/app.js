@@ -115,6 +115,11 @@ function card(view) {
       ),
       element(
         "button",
+        { type: "button", class: "secondary", "data-key": `${view.id}:browse`, onclick: () => invoke("open_in_browser", { id: view.id }) },
+        "Open in browser",
+      ),
+      element(
+        "button",
         { type: "button", class: "secondary", "data-key": `${view.id}:sync`, onclick: () => invoke("sync_now", { id: view.id }) },
         "Sync now",
       ),
@@ -153,6 +158,9 @@ function render() {
 
 async function refresh() {
   accounts = await invoke("list");
+  const note = await invoke("browser_note");
+  $("browser-note").textContent = note ?? "";
+  $("browser-note").hidden = !note;
   render();
 }
 

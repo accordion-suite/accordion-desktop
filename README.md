@@ -12,6 +12,7 @@ This repo is part of [Accordion](https://github.com/accordion-suite/accordion), 
 - **Files download when you open them -** Until then, each one is a placeholder with its name, size, and date. **Always keep on this device** and **Free up space** in File Explorer's menu work as they do for OneDrive.
 - **The app lives in the system tray,** and starts when you sign in to Windows. Closing its window leaves it syncing. **Quit Accordion** in the tray menu stops it.
 - **Adding an account** signs in through your browser, or with a code from Accordion's **Settings** > **Apps and devices**. Away from home, the whole setup under the QR code works too. Each account reaches its server through its own tunnel when you're away.
+- **Your browser reaches Accordion away from home too** ([decision 25](https://github.com/accordion-suite/accordion/blob/main/docs/decisions/0025-the-browser-away-from-home.md)). The app runs a small proxy on this computer and sets Windows' proxy setup script for you, so your servers' names go through each account's tunnel when you're away, and everything else goes as before. If the computer already has a proxy or a script, the app leaves it alone and says so. Quitting the app, removing its last account, or uninstalling it removes the setting. **Open Accordion** in the tray menu opens your server in your browser.
 - **Session tokens and tunnel keys are in Windows' Credential Manager -** The list of accounts is in `%APPDATA%\Accordion`, and what each folder last agreed with its server is in `%LOCALAPPDATA%\Accordion\state`.
 - **Removing an account** signs this computer out of it. Files you kept on the computer stay, and placeholders whose contents were never downloaded go.
 
@@ -47,6 +48,12 @@ On Linux, Tauri needs GTK and WebKit: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `
 ### Trying a build
 
 Set `ACCORDION_DESKTOP_HOME` to a folder to keep a build's list of accounts and sync state apart from your own. Its sign-ins still go in Credential Manager, under a new name for each account. A build started that way doesn't turn on starting at sign-in.
+
+`crates/accordion-desktop/examples/try-browser.rs` tries the browser's proxy and Windows' setting on their own, with no account: it serves a server's name for a number of seconds, says each time a browser connection goes through it, then removes the setting.
+
+```powershell
+cargo run -p accordion-desktop --example try-browser -- https://ourhome.dedyn.io 60
+```
 
 `crates/cloud-files/examples/try-root.rs` tries the Cloud Files calls on their own, with made-up files:
 

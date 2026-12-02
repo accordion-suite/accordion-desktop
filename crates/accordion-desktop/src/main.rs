@@ -8,6 +8,7 @@
 
 mod accounts;
 mod autostart;
+mod browser;
 #[cfg(windows)]
 mod files;
 mod syncing;
@@ -23,6 +24,11 @@ use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilde
 use crate::syncing::{AccountView, App};
 
 fn main() {
+    // The uninstaller removes the browser's proxy setting this way.
+    if std::env::args().any(|arg| arg == browser::REMOVE_SETTING) {
+        browser::setting::remove();
+        return;
+    }
     let background = std::env::args().any(|arg| arg == autostart::BACKGROUND);
     tauri::Builder::default()
         // Starting the app again, such as from the Start menu, opens the
@@ -47,6 +53,8 @@ fn main() {
             use_code,
             remove,
             open_folder,
+            open_in_browser,
+            browser_note,
             sync_now,
             dismiss_notices,
             allow_deletes,
@@ -55,15 +63,21 @@ fn main() {
         ])
         .build(tauri::generate_context!())
         .expect("the app starts")
-        .run(|_app, event| {
+        .run(|app, event| match event {
             // Closing the window leaves the app syncing in the tray. Only
             // **Quit Accordion** ends it.
-            if let RunEvent::ExitRequested {
+            RunEvent::ExitRequested {
                 api, code: None, ..
-            } = event
-            {
-                api.prevent_exit();
+            } => api.prevent_exit(),
+            // A browser left open then reaches the server directly, as the
+            // script said to when the proxy is gone, until the app starts
+            // again.
+            RunEvent::Exit => {
+                if let Some(state) = app.try_state::<Arc<App>>() {
+                    state.browser.stop();
+                }
             }
+            _ => {}
         });
 }
 
@@ -88,6 +102,14 @@ pub fn open_folder_of(app: &AppHandle, id: &str) {
     let state = app.state::<Arc<App>>();
     if let Some(account) = state.account(id) {
         open(account.folder.as_os_str());
+    }
+}
+
+/// Opens an account's server in the default browser.
+pub fn open_in_browser_of(app: &AppHandle, id: &str) {
+    let state = app.state::<Arc<App>>();
+    if let Some(account) = state.account(id) {
+        open(std::ffi::OsStr::new(&format!("{}/", account.server)));
     }
 }
 
@@ -222,6 +244,18 @@ async fn remove(state: State<'_, Arc<App>>, id: String) -> Result<(), String> {
 #[tauri::command]
 fn open_folder(app: AppHandle, id: String) {
     open_folder_of(&app, &id);
+}
+
+#[tauri::command]
+fn open_in_browser(app: AppHandle, id: String) {
+    open_in_browser_of(&app, &id);
+}
+
+/// What the window says about the browser, such as why it can't reach
+/// Accordion away from home.
+#[tauri::command]
+fn browser_note(state: State<'_, Arc<App>>) -> Option<String> {
+    state.browser.note()
 }
 
 #[tauri::command]
