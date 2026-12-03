@@ -20,6 +20,10 @@ use crate::browser::Browser;
 const EVERY: Duration = Duration::from_secs(5);
 /// How long to wait before trying an unreachable server again.
 const RETRY: Duration = Duration::from_secs(30);
+/// How long to wait after the first failure, which is often only a
+/// connection that ended, such as when the computer moved to another
+/// network, before trying again.
+const QUICK_RETRY: Duration = Duration::from_secs(2);
 /// How many recent changes each account shows.
 const RECENT: usize = 20;
 /// How often an account without a tunnel asks the server for one, so
@@ -434,11 +438,21 @@ async fn keep_in_sync(
     let changed = Arc::new(Notify::new());
     let listening = tokio::spawn(listen(client.clone(), Arc::clone(&changed)));
     let _stop_listening = AbortOnDrop(listening.abort_handle());
+    // Moving to another network, such as from home's Wi-Fi to a phone's,
+    // ends the old connections at once and syncs straight away, the right
+    // way for the new network.
+    let following = tokio::spawn({
+        let (client, changed) = (client.clone(), Arc::clone(&changed));
+        async move { client.follow_network(|| changed.notify_one()).await }
+    });
+    let _stop_following = AbortOnDrop(following.abort_handle());
+    let mut failures = 0;
     // Starting the account registered the tunnel just now.
     let mut renewed = Instant::now();
     loop {
         match engine.sync().await {
             Ok(report) => {
+                failures = 0;
                 let via = match client.via() {
                     Some(Via::Tunnel) => Some("tunnel"),
                     _ => None,
@@ -494,6 +508,15 @@ async fn keep_in_sync(
                 return;
             }
             Err(err) if err.is_temporary() => {
+                failures += 1;
+                // One failure is often a connection that just ended, so
+                // try again soon before saying the server can't be reached.
+                if failures == 1 {
+                    if !wait(&mut engine, &mut controls, &changed, QUICK_RETRY).await {
+                        return;
+                    }
+                    continue;
+                }
                 let away = if client.has_tunnel() {
                     " If you're away from home, the network you're on may be blocking \
                      Accordion's tunnel."
