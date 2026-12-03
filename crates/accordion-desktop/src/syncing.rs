@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use accordion_sync::add::Added;
 use accordion_sync::tunnel::{self, TunnelSetup};
@@ -22,6 +22,13 @@ const EVERY: Duration = Duration::from_secs(5);
 const RETRY: Duration = Duration::from_secs(30);
 /// How many recent changes each account shows.
 const RECENT: usize = 20;
+/// How often an account without a tunnel asks the server for one, so
+/// remote access turned on after the app started reaches it before anyone
+/// leaves home.
+const LOOK_FOR_TUNNEL: Duration = Duration::from_secs(5 * 60);
+/// How often an account with a tunnel registers its key again, so its
+/// setup follows a new port or address.
+const RENEW_TUNNEL: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// What the window shows about an account.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -403,6 +410,16 @@ async fn refresh_tunnel(account: &Account, secrets: &Secrets) -> Option<TunnelSe
     }
 }
 
+/// Keeps a renewed tunnel setup with the account, so the next start uses it
+/// even if the server can't be reached then. If saving fails, the next
+/// start registers the key again.
+fn keep_tunnel(account: &Account, setup: TunnelSetup) {
+    if let Ok(mut secrets) = accounts::load_secrets(account) {
+        secrets.tunnel = Some(setup);
+        let _ = accounts::save_secrets(account, &secrets);
+    }
+}
+
 /// Syncs one account until it's removed or the app quits: as soon as live
 /// updates say something changed, and every few seconds for this
 /// computer's changes.
@@ -417,6 +434,8 @@ async fn keep_in_sync(
     let changed = Arc::new(Notify::new());
     let listening = tokio::spawn(listen(client.clone(), Arc::clone(&changed)));
     let _stop_listening = AbortOnDrop(listening.abort_handle());
+    // Starting the account registered the tunnel just now.
+    let mut renewed = Instant::now();
     loop {
         match engine.sync().await {
             Ok(report) => {
@@ -442,6 +461,19 @@ async fn keep_in_sync(
                     }
                     status.recent.truncate(RECENT);
                 });
+                let due = if client.has_tunnel() {
+                    RENEW_TUNNEL
+                } else {
+                    LOOK_FOR_TUNNEL
+                };
+                if renewed.elapsed() >= due {
+                    renewed = Instant::now();
+                    // With remote access off, the server says no, and the
+                    // account keeps what it has.
+                    if let Ok(Some(setup)) = client.renew_tunnel().await {
+                        keep_tunnel(&account, setup);
+                    }
+                }
                 #[cfg(windows)]
                 {
                     let folder = account.folder.clone();
