@@ -1,5 +1,5 @@
-//! The icon in the system tray, which shows how syncing is going, and its
-//! menu.
+//! The icon in the system tray, or the menu bar on macOS, which shows how
+//! syncing is going, and its menu.
 
 use tauri::AppHandle;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
@@ -9,11 +9,22 @@ use crate::syncing::AccountView;
 
 const ID: &str = "main";
 
+/// Where a computer shows an account's folder.
+pub const FILE_MANAGER: &str = if cfg!(windows) {
+    "File Explorer"
+} else if cfg!(target_os = "macos") {
+    "Finder"
+} else {
+    "your files"
+};
+
 pub fn create(app: &AppHandle, accounts: &[AccountView]) -> tauri::Result<()> {
     let mut tray = TrayIconBuilder::with_id(ID)
         .tooltip("Accordion")
         .menu(&menu(app, accounts)?)
-        .show_menu_on_left_click(false)
+        // On macOS, menu bar icons open their menu on a click. On Windows,
+        // a click opens the window and a right-click the menu.
+        .show_menu_on_left_click(cfg!(target_os = "macos"))
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => crate::show_window(app),
             "quit" => app.exit(0),
@@ -31,10 +42,20 @@ pub fn create(app: &AppHandle, accounts: &[AccountView]) -> tauri::Result<()> {
                 button_state: MouseButtonState::Up,
                 ..
             } = event
+                && !cfg!(target_os = "macos")
             {
                 crate::show_window(tray.app_handle());
             }
         });
+    // macOS draws a menu bar icon in the menu bar's own color, from the
+    // icon's shape, so it suits light and dark menu bars.
+    #[cfg(target_os = "macos")]
+    {
+        tray = tray
+            .icon(tauri::include_image!("icons/menu-bar.png"))
+            .icon_as_template(true);
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
@@ -64,7 +85,7 @@ fn menu(app: &AppHandle, accounts: &[AccountView]) -> tauri::Result<Menu<tauri::
         menu.append(&MenuItem::with_id(
             app,
             format!("open:{}", view.account.id),
-            format!("Open Accordion ({}) in File Explorer", view.account.name),
+            format!("Open Accordion ({}) in {FILE_MANAGER}", view.account.name),
             true,
             None::<&str>,
         )?)?;

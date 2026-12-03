@@ -41,7 +41,8 @@ struct File {
     accounts: Vec<Account>,
 }
 
-/// The app's settings folder: `%APPDATA%\Accordion` on Windows.
+/// The app's settings folder: `%APPDATA%\Accordion` on Windows, and
+/// `~/Library/Application Support/Accordion` on macOS.
 /// `ACCORDION_DESKTOP_HOME` puts everything in one folder instead, such as
 /// for trying a build.
 pub fn settings_dir() -> PathBuf {
@@ -50,7 +51,9 @@ pub fn settings_dir() -> PathBuf {
     }
     #[cfg(windows)]
     let base = std::env::var_os("APPDATA").map(PathBuf::from);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    let base = mac_support_dir();
+    #[cfg(not(any(windows, target_os = "macos")))]
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")));
@@ -58,14 +61,17 @@ pub fn settings_dir() -> PathBuf {
 }
 
 /// Where each account's sync state goes: `%LOCALAPPDATA%\Accordion` on
-/// Windows, since it belongs to this computer and shouldn't roam.
+/// Windows, since it belongs to this computer and shouldn't roam, and
+/// beside the settings on macOS.
 pub fn state_path(account: &Account) -> PathBuf {
     let dir = if std::env::var_os("ACCORDION_DESKTOP_HOME").is_some() {
         settings_dir()
     } else {
         #[cfg(windows)]
         let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
-        #[cfg(not(windows))]
+        #[cfg(target_os = "macos")]
+        let base = mac_support_dir();
+        #[cfg(not(any(windows, target_os = "macos")))]
         let base = std::env::var_os("XDG_STATE_HOME")
             .map(PathBuf::from)
             .or_else(|| {
@@ -74,6 +80,11 @@ pub fn state_path(account: &Account) -> PathBuf {
         base.unwrap_or_else(|| PathBuf::from(".")).join("Accordion")
     };
     dir.join("state").join(format!("{}.db", account.id))
+}
+
+#[cfg(target_os = "macos")]
+fn mac_support_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Library/Application Support"))
 }
 
 /// The folder for a new account named `name`, in the person's own folder.
@@ -136,14 +147,31 @@ pub fn host_of(origin: &str) -> String {
         .to_owned()
 }
 
-/// This computer's name, as Windows has it.
+/// This computer's name, as Windows or macOS has it, such as "Sam's
+/// MacBook Air".
 pub fn device_name() -> String {
     std::env::var("COMPUTERNAME")
         .ok()
+        .or_else(mac_computer_name)
         .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
         .map(|name| name.trim().to_owned())
         .filter(|name| !name.is_empty())
         .unwrap_or_else(|| "Computer".to_owned())
+}
+
+/// The name in macOS's **System Settings** > **General** > **About**.
+fn mac_computer_name() -> Option<String> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    let output = std::process::Command::new("/usr/sbin/scutil")
+        .args(["--get", "ComputerName"])
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 // ---- Secrets -----------------------------------------------------------------
@@ -244,10 +272,48 @@ mod secrets {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 mod secrets {
-    //! Until the app uses macOS's Keychain and Linux's Secret Service,
-    //! secrets are in a file only you can read.
+    //! macOS's Keychain, where each account's secrets are a password for
+    //! the service `Accordion`, named by the account's ID, in this person's
+    //! login keychain. Until the app is signed, macOS may ask again for
+    //! access after an update, since an unsigned app's identity changes
+    //! with each build.
+
+    use std::io;
+
+    use security_framework::passwords::{
+        delete_generic_password, get_generic_password, set_generic_password,
+    };
+
+    const SERVICE: &str = "Accordion";
+    /// `errSecItemNotFound`.
+    const NOT_FOUND: i32 = -25300;
+
+    pub fn write(id: &str, secret: &[u8]) -> io::Result<()> {
+        set_generic_password(SERVICE, id, secret).map_err(io::Error::other)
+    }
+
+    pub fn read(id: &str) -> io::Result<Option<Vec<u8>>> {
+        match get_generic_password(SERVICE, id) {
+            Ok(secret) => Ok(Some(secret)),
+            Err(err) if err.code() == NOT_FOUND => Ok(None),
+            Err(err) => Err(io::Error::other(err)),
+        }
+    }
+
+    pub fn delete(id: &str) -> io::Result<()> {
+        match delete_generic_password(SERVICE, id) {
+            Err(err) if err.code() != NOT_FOUND => Err(io::Error::other(err)),
+            _ => Ok(()),
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+mod secrets {
+    //! Until the app uses Linux's Secret Service, secrets are in a file
+    //! only you can read.
 
     use std::io;
     use std::path::PathBuf;

@@ -28,6 +28,11 @@ tauri = { version = "2.12.5", features = ["tray-icon", "image-png"] }
 tauri-plugin-single-instance = "2.5.5"
 tokio = { version = "1.53.3", features = ["macros", "rt-multi-thread", "sync", "time"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# The Keychain, for each account's sign-in and tunnel key. The same version
+# as rustls-platform-verifier's.
+security-framework = { version = "3.7.0", default-features = false }
+
 [target.'cfg(windows)'.dependencies]
 cloud-files = { path = "../cloud-files", version = "0.1.0" }
 windows = { version = "0.62.2", features = [

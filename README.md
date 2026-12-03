@@ -2,7 +2,7 @@
 
 The Accordion desktop app for Windows, macOS, and Linux: it keeps your Drive files in sync with your own server, in File Explorer and Finder. It's built with Tauri over the shared sync engine in `accordion-core`'s `accordion-sync` crate ([decision 23](https://github.com/accordion-suite/accordion/blob/main/docs/decisions/0023-sync.md)).
 
-The Windows app is in early testing. The macOS app is planned. On Linux, `accordion-sync` in `accordion-core` is the command-line client that syncs a plain folder.
+The Windows app is in early testing. The macOS app is being built, starting with a folder kept in full; files on demand in Finder come later with File Provider. On Linux, `accordion-sync` in `accordion-core` is the command-line client that syncs a plain folder.
 
 This repo is part of [Accordion](https://github.com/accordion-suite/accordion), a self-hosted, zero-telemetry replacement for Google Workspace. Please open issues in the [main repo](https://github.com/accordion-suite/accordion/issues).
 
@@ -17,6 +17,16 @@ This repo is part of [Accordion](https://github.com/accordion-suite/accordion), 
 - **Session tokens and tunnel keys are in Windows' Credential Manager -** The list of accounts is in `%APPDATA%\Accordion`, and what each folder last agreed with its server is in `%LOCALAPPDATA%\Accordion\state`.
 - **Removing an account** signs this computer out of it. Files you kept on the computer stay, and placeholders whose contents were never downloaded go.
 
+## What it does on macOS
+
+The first macOS version keeps each account in a plain folder, the way the Linux client does, while File Provider waits for the Apple Developer Program (decision 23's macOS plan).
+
+- **Each account is a folder in your home folder,** named like **Accordion (Home)**, with every file kept on the Mac. **Open in Finder** in the window or the menu opens it.
+- **The app lives in the menu bar,** with no Dock icon, and starts when you sign in to the Mac through a launch agent in `~/Library/LaunchAgents`. It doesn't add one while it runs from the disk image or from Downloads, since that place is gone by the next sign-in.
+- **Session tokens and tunnel keys are in the Keychain,** as passwords for the service `Accordion`. The list of accounts and each folder's sync state are in `~/Library/Application Support/Accordion`.
+- **The browser away from home isn't set up yet,** since macOS keeps proxy settings per network. Files sync away from home through each account's tunnel.
+- **Removing an account** signs this Mac out of it. Its folder stays as it is.
+
 ## Crates
 
 | Crate | What it is |
@@ -28,7 +38,7 @@ The engine decides what goes where. On Windows, the app gives it an `OnDemand` (
 
 ## Building
 
-The app builds on Windows with the Visual Studio Build Tools and Rust's MSVC toolchain. WebView2 comes with Windows 10 and 11.
+The app builds on Windows with the Visual Studio Build Tools and Rust's MSVC toolchain. WebView2 comes with Windows 10 and 11. On macOS, it builds with the Xcode command line tools, and `cargo tauri build --target universal-apple-darwin` makes the disk image in `target/universal-apple-darwin/release/bundle/dmg`, after `rustup target add aarch64-apple-darwin x86_64-apple-darwin`.
 
 ```powershell
 cargo build -p accordion-desktop
@@ -66,7 +76,7 @@ cargo run -p cloud-files --example try-root -- unregister
 
 ## Releases
 
-Pushing a version tag builds the Windows installer on GitHub's runner and drafts a pre-release with it (`.github/workflows/release.yml`). The first alpha isn't signed, so Windows warns before it runs. [Decision 24](https://github.com/accordion-suite/accordion/blob/main/docs/decisions/0024-signing-the-apps.md) explains how signing comes next.
+Pushing a version tag builds the Windows installer and the macOS disk image on GitHub's runners, and drafts a pre-release with both (`.github/workflows/release.yml`). The first alphas aren't signed, so Windows warns before the installer runs, and macOS stops the app until it's allowed in **System Settings** > **Privacy & Security**. The release notes walk through both. [Decision 24](https://github.com/accordion-suite/accordion/blob/main/docs/decisions/0024-signing-the-apps.md) explains how signing comes next.
 
 ## License
 

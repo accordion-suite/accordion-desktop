@@ -7,6 +7,11 @@ const { listen } = window.__TAURI__.event;
 
 const $ = (id) => document.getElementById(id);
 
+// On macOS, each account is a folder kept in full, shown in Finder. On
+// Windows, it's in File Explorer, and files download when opened.
+const MAC = navigator.userAgent.includes("Macintosh");
+const FILE_MANAGER = MAC ? "Finder" : "File Explorer";
+
 const STATES = {
   starting: ["Starting", "waiting"],
   synced: ["Up to date", "ok"],
@@ -111,7 +116,7 @@ function card(view) {
       element(
         "button",
         { type: "button", "data-key": `${view.id}:open`, onclick: () => invoke("open_folder", { id: view.id }) },
-        "Open in File Explorer",
+        `Open in ${FILE_MANAGER}`,
       ),
       element(
         "button",
@@ -194,7 +199,9 @@ function setByCode(on) {
 
 function updateNameHint() {
   const name = $("name").value.trim() || "Home";
-  $("name-hint").textContent = `File Explorer shows it as Accordion (${name}).`;
+  $("name-hint").textContent = MAC
+    ? `Your files go in a folder named Accordion (${name}), in your home folder.`
+    : `File Explorer shows it as Accordion (${name}).`;
 }
 
 const SIGN_IN_WAITING =
@@ -266,10 +273,12 @@ async function add(event) {
 function confirmRemove(view) {
   const dialog = $("remove-dialog");
   $("remove-title").textContent = `Remove ${view.name} from this computer?`;
-  $("remove-body").textContent =
-    `This computer stops syncing ${view.name} and signs out of it. Files you kept on this ` +
-    `computer stay in ${view.folder}. Files that are only in Accordion go from this computer, ` +
-    "and stay in Accordion.";
+  $("remove-body").textContent = MAC
+    ? `This Mac stops syncing ${view.name} and signs out of it. The files stay in ` +
+      `${view.folder} on this Mac, and in Accordion. Changes no longer sync either way.`
+    : `This computer stops syncing ${view.name} and signs out of it. Files you kept on this ` +
+      `computer stay in ${view.folder}. Files that are only in Accordion go from this computer, ` +
+      "and stay in Accordion.";
   dialog.returnValue = "";
   dialog.onclose = async () => {
     if (dialog.returnValue !== "remove") return;
@@ -289,6 +298,11 @@ $("add-another").addEventListener("click", showAdd);
 $("toggle-code").addEventListener("click", () => setByCode(!byCode));
 $("name").addEventListener("input", updateNameHint);
 $("stop-waiting").addEventListener("click", () => invoke("cancel_sign_in"));
+
+if (MAC) {
+  $("add-hint").textContent =
+    "Your Drive files are kept on this Mac in a folder of their own, so it needs room for all of them.";
+}
 
 listen("changed", refresh);
 refresh();

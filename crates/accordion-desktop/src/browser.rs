@@ -231,8 +231,10 @@ pub mod setting {
 
 #[cfg(not(windows))]
 pub mod setting {
-    //! macOS gets its own setting when its app is built. Linux desktops
-    //! leave the browser to the WireGuard app (decision 25).
+    //! macOS keeps proxy settings per network, and changing them needs an
+    //! admin's password, so its browser setting waits for a look of its own
+    //! (decision 23's macOS plan). Linux desktops leave the browser to the
+    //! WireGuard app (decision 25).
 
     pub struct LeftAlone;
 

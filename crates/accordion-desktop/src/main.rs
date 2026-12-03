@@ -1,7 +1,9 @@
 //! The Accordion desktop app (decision 23 in the `accordion` repo's
-//! `docs/decisions`). It lives in the system tray, and keeps each
-//! account's Drive in sync. On Windows, each account is in File Explorer's
-//! navigation pane, and files download when you open them.
+//! `docs/decisions`). It lives in the system tray or the menu bar, and
+//! keeps each account's Drive in sync. On Windows, each account is in File
+//! Explorer's navigation pane, and files download when you open them. On
+//! macOS, each account is a folder kept in full, until the app moves to
+//! File Provider.
 
 // No console window on Windows.
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -37,6 +39,9 @@ fn main() {
             show_window(app);
         }))
         .setup(move |app| {
+            // A menu bar app, with no Dock icon or menu bar of its own.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let state = App::new(app.handle().clone()).map_err(std::io::Error::other)?;
             app.manage(Arc::clone(&state));
             tray::create(app.handle(), &state.views())?;
@@ -78,6 +83,10 @@ fn main() {
                     state.browser.stop();
                 }
             }
+            // Opening the app again on macOS, such as from Applications,
+            // reaches the one that's running instead of starting another.
+            #[cfg(target_os = "macos")]
+            RunEvent::Reopen { .. } => show_window(app),
             _ => {}
         });
 }
@@ -98,7 +107,7 @@ pub fn show_window(app: &AppHandle) {
         .build();
 }
 
-/// Opens an account's folder in File Explorer.
+/// Opens an account's folder in File Explorer or Finder.
 pub fn open_folder_of(app: &AppHandle, id: &str) {
     let state = app.state::<Arc<App>>();
     if let Some(account) = state.account(id) {
