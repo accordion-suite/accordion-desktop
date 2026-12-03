@@ -23,7 +23,7 @@ dependencies = [
 [[package]]
 name = "accordion-sync"
 version = "0.1.0"
-source = "git+https://github.com/accordion-suite/accordion-core#0691be63cf2ae7c5abab763d15bfd3c516df0dde"
+source = "git+https://github.com/accordion-suite/accordion-core#8e83abeb60e9239bf3f8583b05e6c6da540f75f5"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -45,6 +45,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tower-service",
+ "unicode-normalization",
  "windows-sys 0.61.2",
 ]
 
@@ -4795,6 +4796,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "unicode-segmentation"
