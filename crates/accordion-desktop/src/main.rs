@@ -61,6 +61,7 @@ fn main() {
             open_folder,
             open_in_browser,
             browser_note,
+            allow_browser,
             sync_now,
             dismiss_notices,
             allow_deletes,
@@ -276,6 +277,16 @@ async fn use_setup(
     // Until the app has its own key, the browser reaches the server the
     // way this sign-in does.
     state.browser.serve(SETTING_UP, pending.client().clone());
+    // On macOS, the browser reaches the server from another home only once
+    // the person allows the proxy setting, so the app asks first. If they
+    // don't, the browser still works at home.
+    if !state.browser.allowed() {
+        let app = Arc::clone(&state);
+        let allowed = tauri::async_runtime::spawn_blocking(move || app.browser.allow()).await;
+        if let Ok(Err(err)) = allowed {
+            eprintln!("{err}");
+        }
+    }
     open(std::ffi::OsStr::new(&pending.url));
     let finished = tokio::select! {
         added = pending.finish() => added.map_err(|err| err.to_string()),
@@ -316,8 +327,18 @@ fn open_in_browser(app: AppHandle, id: String) {
 /// What the window says about the browser, such as why it can't reach
 /// Accordion away from home.
 #[tauri::command]
-fn browser_note(state: State<'_, Arc<App>>) -> Option<String> {
+fn browser_note(state: State<'_, Arc<App>>) -> Option<browser::Note> {
     state.browser.note()
+}
+
+/// Asks for the Mac's password to point its proxy setting at the app, from
+/// the window's **Allow**.
+#[tauri::command]
+async fn allow_browser(state: State<'_, Arc<App>>) -> Result<(), String> {
+    let app = Arc::clone(&state);
+    tauri::async_runtime::spawn_blocking(move || app.browser.allow())
+        .await
+        .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]

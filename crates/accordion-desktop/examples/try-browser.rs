@@ -9,7 +9,8 @@
 //! seconds, as when an account is added while a browser is open.
 //!
 //! It serves the server's name for the given number of seconds, saying
-//! each time it carries a browser connection, then removes the setting.
+//! each time it carries a browser connection, then removes the setting. On
+//! macOS it asks for the Mac's password first, and the setting stays.
 
 #[allow(dead_code)]
 #[path = "../src/browser.rs"]
@@ -41,10 +42,13 @@ async fn main() {
     }
     let proxy = Proxy::start().expect("the proxy starts");
     proxy.serve("try", client);
-    let url = proxy.script_url();
-    match browser::setting::point_at(&url) {
-        Ok(()) => println!("setting {url}"),
-        Err(browser::setting::LeftAlone) => println!("left alone"),
+    match browser::setting::point_at(&proxy) {
+        Ok(()) => println!("setting {}", proxy.script_url()),
+        Err(browser::Problem::LeftAlone) => println!("left alone"),
+        Err(browser::Problem::NotAllowed) => match browser::setting::allow(&proxy) {
+            Ok(()) => println!("allowed, setting on port {}", proxy.port()),
+            Err(err) => println!("{err}"),
+        },
     }
     println!("ready");
     let mut carried = 0;
@@ -57,9 +61,8 @@ async fn main() {
                 "later",
                 Client::new(origin, None).expect("a server address"),
             );
-            let url = proxy.script_url();
-            let _ = browser::setting::point_at(&url);
-            println!("added {origin}, setting {url}");
+            let _ = browser::setting::point_at(&proxy);
+            println!("added {origin}, setting {}", proxy.script_url());
         }
         if proxy.carried() != carried {
             carried = proxy.carried();

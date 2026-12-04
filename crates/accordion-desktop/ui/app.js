@@ -163,8 +163,10 @@ function render() {
 
 async function refresh() {
   accounts = await invoke("list");
+  // On macOS, the note may offer Allow, which asks for the Mac's password.
   const note = await invoke("browser_note");
-  $("browser-note").textContent = note ?? "";
+  $("browser-note-text").textContent = note?.text ?? "";
+  $("browser-allow").hidden = !note?.allow;
   $("browser-note").hidden = !note;
   render();
 }
@@ -298,6 +300,17 @@ $("add-another").addEventListener("click", showAdd);
 $("toggle-code").addEventListener("click", () => setByCode(!byCode));
 $("name").addEventListener("input", updateNameHint);
 $("stop-waiting").addEventListener("click", () => invoke("cancel_sign_in"));
+$("browser-allow").addEventListener("click", async () => {
+  $("browser-allow").disabled = true;
+  try {
+    await invoke("allow_browser");
+  } catch (error) {
+    window.alert(errorText(error));
+  } finally {
+    $("browser-allow").disabled = false;
+    await refresh();
+  }
+});
 
 if (MAC) {
   $("add-hint").textContent =

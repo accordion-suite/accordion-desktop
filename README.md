@@ -24,7 +24,7 @@ The first macOS version keeps each account in a plain folder, the way the Linux 
 - **Each account is a folder in your home folder,** named like **Accordion (Home)**, with every file kept on the Mac. **Open in Finder** in the window or the menu opens it.
 - **The app lives in the menu bar,** with no Dock icon, and starts when you sign in to the Mac through a launch agent in `~/Library/LaunchAgents`. It doesn't add one while it runs from the disk image or from Downloads, since that place is gone by the next sign-in.
 - **Session tokens and tunnel keys are in the Keychain,** as passwords for the service `Accordion`. The list of accounts and each folder's sync state are in `~/Library/Application Support/Accordion`.
-- **The browser away from home isn't set up yet,** since macOS keeps proxy settings per network. Files sync away from home through each account's tunnel.
+- **Your browser reaches Accordion away from home** once you select **Allow** in the window, or when a setup from an admin asks. macOS asks for your Mac's password once, since only an admin can change its proxy setting. Every network service, such as Wi-Fi and Ethernet, then uses the app's proxy script, and the setting stays when you quit the app, since browsers go direct when the app isn't there to answer. A server you add later reaches a browser that's already open after you restart the browser.
 - **Removing an account** signs this Mac out of it. Its folder stays as it is.
 
 ## Crates
@@ -60,7 +60,7 @@ On Linux, Tauri needs GTK and WebKit: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `
 
 Set `ACCORDION_DESKTOP_HOME` to a folder to keep a build's list of accounts and sync state apart from your own. Its sign-ins still go in Credential Manager, under a new name for each account. A build started that way doesn't turn on starting at sign-in.
 
-`crates/accordion-desktop/examples/try-browser.rs` tries the browser's proxy and Windows' setting on their own, with no account: it serves a server's name for a number of seconds, says each time a browser connection goes through it, then removes the setting.
+`crates/accordion-desktop/examples/try-browser.rs` tries the browser's proxy and the computer's setting on their own, with no account: it serves a server's name for a number of seconds, says each time a browser connection goes through it, then removes the setting. On macOS it asks for the Mac's password first, and the setting stays.
 
 ```powershell
 cargo run -p accordion-desktop --example try-browser -- https://ourhome.dedyn.io 60
