@@ -20,6 +20,34 @@ const STATES = {
   problem: ["Problem", "bad"],
 };
 
+// The apps a server can have on, in the web app's grid's order, drawn as
+// the web app draws them: 24 units square, in the text's color.
+const LINE = { fill: "none", stroke: "currentColor", "stroke-width": "1.8", "stroke-linecap": "round", "stroke-linejoin": "round" };
+const APPS = {
+  drive: {
+    name: "Drive",
+    shapes: [
+      ["path", { d: "M5 4h14l3 8v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-6zm.9 2-2.2 6h16.6l-2.2-6zM4 14v4h16v-4zm12 1h2v2h-2z", fill: "currentColor" }],
+    ],
+  },
+  notes: {
+    name: "Notes",
+    shapes: [
+      ["path", { d: "M6 3.5h12a1.5 1.5 0 0 1 1.5 1.5v9.5l-5 5H6A1.5 1.5 0 0 1 4.5 18V5A1.5 1.5 0 0 1 6 3.5Z", ...LINE }],
+      ["path", { d: "M19.5 14.5h-4a1 1 0 0 0-1 1v4M8 8h8M8 11.5h5", ...LINE }],
+    ],
+  },
+  docs: {
+    name: "Docs",
+    shapes: [
+      ["path", { d: "M7 3.5h7.5l4 4V19a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Z", ...LINE }],
+      ["path", { d: "M14.5 3.5v4h4M8.5 11.5h7M8.5 14.5h7M8.5 17.5h4.5", ...LINE }],
+    ],
+  },
+};
+// Nine dots, as the web app's grid button has.
+const GRID = [5, 12, 19].flatMap((x) => [5, 12, 19].map((y) => ["circle", { cx: x, cy: y, r: 2, fill: "currentColor" }]));
+
 let accounts = [];
 let byCode = false;
 let busy = false;
@@ -41,6 +69,137 @@ function element(tag, props = {}, ...children) {
     node.append(typeof child === "string" ? document.createTextNode(child) : child);
   }
   return node;
+}
+
+function icon(shapes) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  for (const [tag, attributes] of shapes) {
+    const shape = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attributes)) shape.setAttribute(key, value);
+    svg.append(shape);
+  }
+  return svg;
+}
+
+/** The account's apps that this window knows, once the server has said. */
+function appsOf(view) {
+  return (view.status.apps ?? []).filter((id) => APPS[id]);
+}
+
+/** Apps opens a menu of the account's apps. Until the server says which
+ * are on, or if none are, Open in browser opens its start page. */
+function appsButton(view) {
+  if (appsOf(view).length === 0) {
+    return element(
+      "button",
+      { type: "button", class: "secondary", "data-key": `${view.id}:browse`, onclick: () => invoke("open_in_browser", { id: view.id }) },
+      "Open in browser",
+    );
+  }
+  return element(
+    "button",
+    {
+      type: "button",
+      class: "secondary with-icon",
+      "data-key": `${view.id}:apps`,
+      "aria-haspopup": "menu",
+      "aria-expanded": String(menuFor === view.id),
+      onclick: (event) => (menuFor === view.id ? closeMenu() : openMenu(view.id, event.detail === 0)),
+    },
+    icon(GRID),
+    "Apps",
+  );
+}
+
+// The account whose apps menu is open. The menu lives outside the cards,
+// so it stays open when they're drawn again.
+let menuFor = null;
+let menuApps = "";
+
+function menuButton() {
+  return menuFor && $("accounts").querySelector(`[data-key="${CSS.escape(`${menuFor}:apps`)}"]`);
+}
+
+function openMenu(id, byKeyboard) {
+  closeMenu();
+  menuFor = id;
+  menuApps = "";
+  $("apps-menu").hidden = false;
+  placeMenu();
+  // Opened with the keyboard, the first app gets focus, as in the web app.
+  const first = $("apps-menu").querySelector("[role=menuitem]");
+  if (byKeyboard) first?.focus();
+  else $("apps-menu").focus();
+}
+
+function closeMenu({ focusButton = false } = {}) {
+  if (!menuFor) return;
+  const button = menuButton();
+  menuFor = null;
+  $("apps-menu").hidden = true;
+  button?.setAttribute("aria-expanded", "false");
+  if (focusButton) button?.focus();
+}
+
+/** Fills the menu with the account's apps, and puts it under its button,
+ * or above it if there's no room below. */
+function placeMenu() {
+  const view = accounts.find((view) => view.id === menuFor);
+  const button = menuButton();
+  if (!view || !button) {
+    closeMenu();
+    return;
+  }
+  button.setAttribute("aria-expanded", "true");
+  const menu = $("apps-menu");
+  const apps = appsOf(view);
+  if (apps.join() !== menuApps) {
+    menuApps = apps.join();
+    const focused = document.activeElement?.closest("#apps-menu [data-app]")?.dataset.app;
+    menu.querySelector(".menu-items").replaceChildren(
+      ...apps.map((app) =>
+        element(
+          "button",
+          {
+            type: "button",
+            role: "menuitem",
+            tabindex: "-1",
+            "data-app": app,
+            onclick: () => {
+              invoke("open_app", { id: view.id, webApp: app });
+              closeMenu();
+            },
+          },
+          icon(APPS[app].shapes),
+          APPS[app].name,
+        ),
+      ),
+    );
+    if (focused) menu.querySelector(`[data-app="${focused}"]`)?.focus();
+  }
+  const box = button.getBoundingClientRect();
+  const height = menu.offsetHeight;
+  const below = box.bottom + 4 + height <= window.innerHeight - 8;
+  menu.style.top = `${below ? box.bottom + 4 : Math.max(8, box.top - 4 - height)}px`;
+  menu.style.left = `${Math.min(box.left, window.innerWidth - menu.offsetWidth - 8)}px`;
+}
+
+function menuKey(event) {
+  const items = [...$("apps-menu").querySelectorAll("[role=menuitem]")];
+  const at = items.indexOf(document.activeElement);
+  const move = { ArrowDown: at + 1, ArrowUp: at < 0 ? items.length - 1 : at - 1, Home: 0, End: items.length - 1 }[event.key];
+  if (move !== undefined) {
+    event.preventDefault();
+    items[(move + items.length) % items.length]?.focus();
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    closeMenu({ focusButton: true });
+  } else if (event.key === "Tab") {
+    closeMenu({ focusButton: true });
+  }
 }
 
 function errorText(error) {
@@ -118,11 +277,7 @@ function card(view) {
         { type: "button", "data-key": `${view.id}:open`, onclick: () => invoke("open_folder", { id: view.id }) },
         `Open in ${FILE_MANAGER}`,
       ),
-      element(
-        "button",
-        { type: "button", class: "secondary", "data-key": `${view.id}:browse`, onclick: () => invoke("open_in_browser", { id: view.id }) },
-        "Open in browser",
-      ),
+      appsButton(view),
       element(
         "button",
         { type: "button", class: "secondary", "data-key": `${view.id}:sync`, onclick: () => invoke("sync_now", { id: view.id }) },
@@ -155,6 +310,7 @@ function render() {
     const focused = document.activeElement?.closest("#accounts [data-key]")?.dataset.key;
     $("accounts").replaceChildren(...accounts.map(card));
     if (focused) $("accounts").querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+    if (menuFor) placeMenu();
   }
   const adding = !$("add").hidden || !$("waiting").hidden;
   $("add-another").hidden = accounts.length === 0 || adding;
@@ -316,6 +472,14 @@ if (MAC) {
   $("add-hint").textContent =
     "Your Drive files are kept on this Mac in a folder of their own, so it needs room for all of them.";
 }
+
+$("apps-menu").addEventListener("keydown", menuKey);
+// A click anywhere else, scrolling, or resizing the window closes the menu.
+document.addEventListener("pointerdown", (event) => {
+  if (menuFor && !event.target.closest("#apps-menu, [aria-haspopup=menu]")) closeMenu();
+});
+window.addEventListener("scroll", () => closeMenu(), true);
+window.addEventListener("resize", () => closeMenu());
 
 listen("changed", refresh);
 refresh();

@@ -9,6 +9,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod accounts;
+mod apps;
 mod autostart;
 mod browser;
 #[cfg(windows)]
@@ -60,6 +61,7 @@ fn main() {
             remove,
             open_folder,
             open_in_browser,
+            open_app,
             browser_note,
             allow_browser,
             sync_now,
@@ -121,6 +123,17 @@ pub fn open_in_browser_of(app: &AppHandle, id: &str) {
     let state = app.state::<Arc<App>>();
     if let Some(account) = state.account(id) {
         open(std::ffi::OsStr::new(&format!("{}/", account.server)));
+    }
+}
+
+/// Opens one of an account's apps, such as Docs, in the default browser.
+pub fn open_app_of(app: &AppHandle, id: &str, web_app: &str) {
+    let state = app.state::<Arc<App>>();
+    if let (Some(account), Some(web_app)) = (state.account(id), apps::find(web_app)) {
+        open(std::ffi::OsStr::new(&format!(
+            "{}{}",
+            account.server, web_app.home
+        )));
     }
 }
 
@@ -322,6 +335,11 @@ fn open_folder(app: AppHandle, id: String) {
 #[tauri::command]
 fn open_in_browser(app: AppHandle, id: String) {
     open_in_browser_of(&app, &id);
+}
+
+#[tauri::command]
+fn open_app(app: AppHandle, id: String, web_app: String) {
+    open_app_of(&app, &id, &web_app);
 }
 
 /// What the window says about the browser, such as why it can't reach

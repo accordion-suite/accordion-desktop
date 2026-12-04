@@ -2,7 +2,7 @@
 //! syncing is going, and its menu.
 
 use tauri::AppHandle;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
 use crate::syncing::AccountView;
@@ -33,6 +33,11 @@ pub fn create(app: &AppHandle, accounts: &[AccountView]) -> tauri::Result<()> {
                     crate::open_folder_of(app, account);
                 } else if let Some(account) = id.strip_prefix("browse:") {
                     crate::open_in_browser_of(app, account);
+                } else if let Some((account, web_app)) = id
+                    .strip_prefix("app:")
+                    .and_then(|rest| rest.split_once(':'))
+                {
+                    crate::open_app_of(app, account, web_app);
                 }
             }
         })
@@ -65,21 +70,37 @@ pub fn create(app: &AppHandle, accounts: &[AccountView]) -> tauri::Result<()> {
 
 fn menu(app: &AppHandle, accounts: &[AccountView]) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::new(app)?;
-    // Accordion in the default browser. With more than one account, each
-    // is named.
+    // Accordion's apps in the default browser. With more than one account,
+    // each is named. Until the server says which apps are on, or if none
+    // are, the item opens the server's start page.
     for view in accounts {
         let label = if accounts.len() == 1 {
             "Open Accordion".to_owned()
         } else {
             format!("Open Accordion ({})", view.account.name)
         };
-        menu.append(&MenuItem::with_id(
-            app,
-            format!("browse:{}", view.account.id),
-            label,
-            true,
-            None::<&str>,
-        )?)?;
+        let on = view.status.apps.as_deref().unwrap_or_default();
+        if on.is_empty() {
+            menu.append(&MenuItem::with_id(
+                app,
+                format!("browse:{}", view.account.id),
+                label,
+                true,
+                None::<&str>,
+            )?)?;
+            continue;
+        }
+        let submenu = Submenu::new(app, label, true)?;
+        for web_app in on.iter().filter_map(|id| crate::apps::find(id)) {
+            submenu.append(&MenuItem::with_id(
+                app,
+                format!("app:{}:{}", view.account.id, web_app.id),
+                web_app.name,
+                true,
+                None::<&str>,
+            )?)?;
+        }
+        menu.append(&submenu)?;
     }
     for view in accounts {
         menu.append(&MenuItem::with_id(

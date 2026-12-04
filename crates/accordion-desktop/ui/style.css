@@ -239,6 +239,63 @@ button.link:hover {
   text-decoration: underline;
 }
 
+button.with-icon {
+  gap: 8px;
+  padding-left: 14px;
+}
+
+.icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* The apps menu, under its account's Apps button. */
+.menu {
+  position: fixed;
+  z-index: 10;
+  min-width: 200px;
+  padding: 6px 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.menu:focus {
+  outline: none;
+}
+
+.menu-label {
+  padding: 2px 16px 6px;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.menu-items {
+  display: grid;
+}
+
+.menu [role="menuitem"] {
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 8px 16px;
+  font-weight: 400;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+}
+
+.menu [role="menuitem"]:hover,
+.menu [role="menuitem"]:focus {
+  background: var(--surface);
+}
+
+.menu [role="menuitem"]:focus-visible {
+  outline-offset: -3px;
+}
+
 .buttons {
   display: flex;
   flex-wrap: wrap;

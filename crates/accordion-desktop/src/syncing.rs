@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter};
 use tokio::sync::{Notify, mpsc};
 
 use crate::accounts::{self, Account, Secrets};
+use crate::apps;
 use crate::browser::Browser;
 
 /// How often to look for changes on this computer, and on the server if
@@ -52,6 +53,9 @@ pub struct Status {
     pub via: Option<&'static str>,
     /// Why it can't reach the server away from home yet, from adding it.
     pub away: Option<String>,
+    /// The apps that are on, such as `drive` and `notes`, once the server
+    /// has said. The window and tray open them in the browser.
+    pub apps: Option<Vec<&'static str>>,
 }
 
 #[derive(Clone, Serialize)]
@@ -436,7 +440,12 @@ async fn keep_in_sync(
 ) {
     let id = account.id.clone();
     let changed = Arc::new(Notify::new());
-    let listening = tokio::spawn(listen(client.clone(), Arc::clone(&changed)));
+    let listening = tokio::spawn(listen(
+        Arc::clone(&app),
+        id.clone(),
+        client.clone(),
+        Arc::clone(&changed),
+    ));
     let _stop_listening = AbortOnDrop(listening.abort_handle());
     // Moving to another network, such as from home's Wi-Fi to a phone's,
     // ends the old connections at once and syncs straight away, the right
@@ -576,19 +585,38 @@ impl Drop for AbortOnDrop {
     }
 }
 
-/// Wakes the account's sync when live updates say Drive changed. If the
-/// stream drops, it opens it again.
-async fn listen(client: Client, changed: Arc<Notify>) {
+/// Wakes the account's sync when live updates say Drive changed, and
+/// follows the apps that are on. If the stream drops, it opens it again.
+async fn listen(app: Arc<App>, id: String, client: Client, changed: Arc<Notify>) {
     loop {
         if let Ok(mut body) = client.live().await {
+            // An admin may have turned apps on or off while the stream
+            // was closed.
+            follow_apps(&app, &id, &client).await;
             while let Some(Ok(frame)) = body.frame().await {
-                if let Ok(data) = frame.into_data()
-                    && data.windows(6).any(|window| window == b"drive.")
-                {
+                let Ok(data) = frame.into_data() else {
+                    continue;
+                };
+                if contains(&data, b"drive.") {
                     changed.notify_one();
+                }
+                if contains(&data, b"event: modules") {
+                    follow_apps(&app, &id, &client).await;
                 }
             }
         }
         tokio::time::sleep(EVERY).await;
     }
+}
+
+/// Asks the server which apps are on. The account keeps what it had if
+/// the server can't say.
+async fn follow_apps(app: &App, id: &str, client: &Client) {
+    if let Ok(modules) = client.modules().await {
+        app.set_status(id, |status| status.apps = Some(apps::on(&modules)));
+    }
+}
+
+fn contains(data: &[u8], part: &[u8]) -> bool {
+    data.windows(part.len()).any(|window| window == part)
 }
