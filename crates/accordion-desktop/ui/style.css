@@ -1,8 +1,9 @@
 /* The desktop app's window. Its colors are the web app's tokens, so the
-   two look alike, and fonts are the computer's own. */
+   two look alike, and fonts are the computer's own. theme.js sets
+   data-theme to light or dark before the window draws. */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --text: #1c2430;
   --muted: #5b6573;
   --page: #f1f4f9;
@@ -23,26 +24,25 @@
   --radius: 12px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #e4e8ee;
-    --muted: #a4adba;
-    --page: #111418;
-    --panel: #1a1e24;
-    --surface: #242a32;
-    --border: #353d48;
-    --accent: #8ab4f0;
-    --accent-text: #0b1a2e;
-    --error: #f2b8b5;
-    --danger: #8c1d18;
-    --focus: #8ab4f0;
-    --ok: #9fdcb0;
-    --ok-soft: #173523;
-    --warning: #f5cf86;
-    --warning-soft: #3d2e0b;
-    --error-soft: #4a1f1c;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.5);
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --text: #e4e8ee;
+  --muted: #a4adba;
+  --page: #111418;
+  --panel: #1a1e24;
+  --surface: #242a32;
+  --border: #353d48;
+  --accent: #8ab4f0;
+  --accent-text: #0b1a2e;
+  --error: #f2b8b5;
+  --danger: #8c1d18;
+  --focus: #8ab4f0;
+  --ok: #9fdcb0;
+  --ok-soft: #173523;
+  --warning: #f5cf86;
+  --warning-soft: #3d2e0b;
+  --error-soft: #4a1f1c;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.5);
 }
 
 * {
@@ -76,9 +76,38 @@ header {
 }
 
 h1 {
+  flex: 1;
   margin: 0;
   font-size: 1.5rem;
   font-weight: 500;
+}
+
+/* Light, Dark, and Auto, as one switch. */
+.theme {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: var(--surface);
+  border-radius: 999px;
+}
+
+.theme button {
+  padding: 4px 12px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+.theme button:hover {
+  color: var(--text);
+}
+
+.theme button[aria-pressed="true"] {
+  color: var(--text);
+  background: var(--panel);
+  border-color: var(--border);
 }
 
 h2 {

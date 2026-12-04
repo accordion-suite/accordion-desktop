@@ -6,6 +6,7 @@
     <meta name="color-scheme" content="light dark" />
     <title>Accordion</title>
     <link rel="stylesheet" href="style.css" />
+    <script src="theme.js"></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -13,6 +14,18 @@
       <header>
         <img src="icon.svg" alt="" width="36" height="36" />
         <h1>Accordion</h1>
+        <div class="theme" role="group" aria-label="Theme">
+          <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+          <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+          <button
+            type="button"
+            data-theme-choice="auto"
+            aria-pressed="true"
+            title="Matches this computer's setting, and changes when it does"
+          >
+            Auto
+          </button>
+        </div>
       </header>
 
       <p class="loading" id="loading">Loading…</p>

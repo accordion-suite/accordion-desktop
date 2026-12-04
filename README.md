@@ -16,6 +16,7 @@ This repo is part of [Accordion](https://github.com/accordion-suite/accordion), 
 - **Your browser reaches Accordion away from home too** ([decision 25](https://github.com/accordion-suite/accordion/blob/main/docs/decisions/0025-the-browser-away-from-home.md)). The app runs a small proxy on this computer and sets Windows' proxy setup script for you, so your servers' names go through each account's tunnel when you're away, and everything else goes as before. If the computer already has a proxy or a script, the app leaves it alone and says so. Quitting the app, removing its last account, or uninstalling it removes the setting. **Open Accordion** in the tray menu opens your server in your browser.
 - **Session tokens and tunnel keys are in Windows' Credential Manager -** The list of accounts is in `%APPDATA%\Accordion`, and what each folder last agreed with its server is in `%LOCALAPPDATA%\Accordion\state`.
 - **Removing an account** signs this computer out of it. Files you kept on the computer stay, and placeholders whose contents were never downloaded go.
+- **The window can be light, dark, or Auto,** which follows Windows' setting, from the switch at its top. The choice stays for the next time it opens.
 
 ## What it does on macOS
 
@@ -26,6 +27,7 @@ The first macOS version keeps each account in a plain folder, the way the Linux 
 - **Session tokens and tunnel keys are in the Keychain,** as passwords for the service `Accordion`. The list of accounts and each folder's sync state are in `~/Library/Application Support/Accordion`.
 - **Your browser reaches Accordion away from home** once you select **Allow** in the window, or when a setup from an admin asks. macOS asks for your Mac's password once, since only an admin can change its proxy setting. Every network service, such as Wi-Fi and Ethernet, then uses the app's proxy script, and the setting stays when you quit the app, since browsers go direct when the app isn't there to answer. A server you add later reaches a browser that's already open after you restart the browser.
 - **Removing an account** signs this Mac out of it. Its folder stays as it is.
+- **The window can be light, dark, or Auto,** which follows the Mac's appearance, from the switch at its top.
 
 ## Crates
 
