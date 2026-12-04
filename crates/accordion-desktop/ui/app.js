@@ -549,6 +549,27 @@ function confirmRemove(view) {
   dialog.showModal();
 }
 
+/** Whether a press on a dialog landed on the dimmed window around it. A
+ * press on the dialog's own padding has the dialog as its target too, so
+ * its box decides. */
+function onBackdrop(dialog, event) {
+  if (event.target !== dialog) return false;
+  const box = dialog.getBoundingClientRect();
+  return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+}
+
+// A click around a dialog closes it, as Cancel does, unless a rename is
+// under way. The press must start outside too, so selecting the name and
+// letting go past the dialog's edge doesn't close it.
+for (const dialog of [$("rename-dialog"), $("remove-dialog")]) {
+  let pressedOutside = false;
+  dialog.addEventListener("pointerdown", (event) => (pressedOutside = onBackdrop(dialog, event)));
+  dialog.addEventListener("click", (event) => {
+    if (pressedOutside && onBackdrop(dialog, event) && !busy) dialog.close();
+    pressedOutside = false;
+  });
+}
+
 $("add").addEventListener("submit", add);
 $("rename-form").addEventListener("submit", rename);
 $("rename-name").addEventListener("input", updateRenameHint);
