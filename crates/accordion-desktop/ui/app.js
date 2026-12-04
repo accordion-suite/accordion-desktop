@@ -283,6 +283,7 @@ function card(view) {
         { type: "button", class: "secondary", "data-key": `${view.id}:sync`, onclick: () => invoke("sync_now", { id: view.id }) },
         "Sync now",
       ),
+      element("button", { type: "button", class: "quiet", "data-key": `${view.id}:rename`, onclick: () => showRename(view) }, "Rename"),
       element("button", { type: "button", class: "quiet", "data-key": `${view.id}:remove`, onclick: () => confirmRemove(view) }, "Remove"),
     ),
     status.recent.length > 0 &&
@@ -428,6 +429,50 @@ async function add(event) {
   }
 }
 
+/** The folder an account named `name` has, as the window says it. */
+function folderName(name) {
+  return `Accordion (${name || "…"})`;
+}
+
+function showRename(view) {
+  const dialog = $("rename-dialog");
+  $("rename-title").textContent = `Rename ${view.name}`;
+  $("rename-name").value = view.name;
+  $("rename-error").textContent = "";
+  updateRenameHint();
+  dialog.dataset.id = view.id;
+  dialog.showModal();
+  $("rename-name").select();
+}
+
+function updateRenameHint() {
+  const name = $("rename-name").value.trim();
+  $("rename-hint").textContent = MAC
+    ? `Its folder in your home folder is renamed ${folderName(name)} too.`
+    : `Its folder is renamed ${folderName(name)} too, in File Explorer and in your user folder.`;
+}
+
+async function rename(event) {
+  event.preventDefault();
+  if (busy) return;
+  const dialog = $("rename-dialog");
+  const name = $("rename-name").value.trim();
+  busy = true;
+  $("rename-submit").disabled = true;
+  $("rename-error").textContent = "";
+  try {
+    await invoke("rename", { id: dialog.dataset.id, name });
+    dialog.close();
+  } catch (error) {
+    $("rename-error").textContent = errorText(error);
+    $("rename-name").focus();
+  } finally {
+    busy = false;
+    $("rename-submit").disabled = false;
+    await refresh();
+  }
+}
+
 function confirmRemove(view) {
   const dialog = $("remove-dialog");
   $("remove-title").textContent = `Remove ${view.name} from this computer?`;
@@ -451,6 +496,9 @@ function confirmRemove(view) {
 }
 
 $("add").addEventListener("submit", add);
+$("rename-form").addEventListener("submit", rename);
+$("rename-name").addEventListener("input", updateRenameHint);
+$("rename-cancel").addEventListener("click", () => $("rename-dialog").close());
 $("add-cancel").addEventListener("click", hideAdd);
 $("add-another").addEventListener("click", showAdd);
 $("toggle-code").addEventListener("click", () => setByCode(!byCode));

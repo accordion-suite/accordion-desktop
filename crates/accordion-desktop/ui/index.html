@@ -86,6 +86,20 @@
       <div class="menu-items" role="none"></div>
     </div>
 
+    <dialog id="rename-dialog" aria-labelledby="rename-title">
+      <form id="rename-form" novalidate>
+        <h2 id="rename-title">Rename this account</h2>
+        <label for="rename-name">Name</label>
+        <input id="rename-name" name="name" spellcheck="false" />
+        <p class="hint" id="rename-hint"></p>
+        <p class="error" id="rename-error" role="alert"></p>
+        <div class="buttons">
+          <button type="submit" id="rename-submit">Rename</button>
+          <button type="button" class="secondary" id="rename-cancel">Cancel</button>
+        </div>
+      </form>
+    </dialog>
+
     <dialog id="remove-dialog" aria-labelledby="remove-title">
       <form method="dialog">
         <h2 id="remove-title">Remove this account?</h2>

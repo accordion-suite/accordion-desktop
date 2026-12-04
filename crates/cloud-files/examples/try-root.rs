@@ -1,5 +1,7 @@
 //! Tries the Cloud Files API by hand: `try-root register <folder>`,
-//! `try-root run <folder>`, and `try-root unregister`.
+//! `try-root run <folder>`, and `try-root unregister`. `try-root rename
+//! <folder> <new folder>` renames a root the way the app renames an
+//! account, and checks its placeholders still work after.
 //!
 //! `run` makes a few placeholders whose contents are made up, and serves
 //! them until it's stopped.
@@ -207,8 +209,132 @@ fn main() {
                 })
             );
         }
+        Some("rename") => {
+            let (from, to) = (
+                std::path::PathBuf::from(&args[2]),
+                std::path::PathBuf::from(&args[3]),
+            );
+            let info = |path: &std::path::Path| RootInfo {
+                id: id.clone(),
+                path: path.to_owned(),
+                display_name: "Accordion (Try)".into(),
+                icon: r"%SystemRoot%\system32\imageres.dll,-1043".into(),
+                version: "0.1.0".into(),
+            };
+            let _ = std::fs::remove_dir_all(&from);
+            let _ = std::fs::remove_dir_all(&to);
+            cloud_files::register(&info(&from)).unwrap();
+            let connection = cloud_files::connect(&from, Arc::new(MadeUp)).unwrap();
+            let now = SystemTime::now();
+            let file = |name, identity, size| Placeholder {
+                name,
+                identity,
+                folder: false,
+                size,
+                modified: now,
+            };
+            cloud_files::create(
+                &from,
+                &[
+                    file("kept.txt", b"kept", 100_000),
+                    file("later.txt", b"later", 50_000),
+                    Placeholder {
+                        name: "Docs",
+                        identity: b"docs",
+                        folder: true,
+                        size: 0,
+                        modified: now,
+                    },
+                ],
+            )
+            .unwrap();
+            cloud_files::create(&from.join("Docs"), &[file("inside.txt", b"inside", 5_000)])
+                .unwrap();
+            cloud_files::hydrate(&from.join("kept.txt")).unwrap();
+            std::fs::write(from.join("mine.txt"), "made on this computer").unwrap();
+            println!(
+                "1 before: kept {:?}",
+                cloud_files::state(&from.join("kept.txt")).unwrap()
+            );
+            println!(
+                "1 before: later {:?}",
+                cloud_files::state(&from.join("later.txt")).unwrap()
+            );
+
+            println!(
+                "1 before: read later {:?}",
+                std::fs::read(from.join("later.txt")).map(|b| b.len())
+            );
+            // Renaming while connected, which the app doesn't do.
+            let tried = std::fs::rename(&from, &to);
+            println!("2 rename while connected: {tried:?}");
+            if tried.is_ok() {
+                std::fs::rename(&to, &from).unwrap();
+            }
+            drop(connection);
+
+            // A program working inside the folder, as Command Prompt does.
+            let here = std::env::current_dir().unwrap();
+            std::env::set_current_dir(from.join("Docs")).unwrap();
+            println!(
+                "4 rename while a program works inside it: {:?}",
+                std::fs::rename(&from, &to)
+            );
+            std::env::set_current_dir(&here).unwrap();
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                let _open = std::fs::OpenOptions::new()
+                    .read(true)
+                    .share_mode(0)
+                    .open(from.join("mine.txt"))
+                    .unwrap();
+                println!(
+                    "5 rename while a file in it is open: {:?}",
+                    std::fs::rename(&from, &to)
+                );
+            }
+            // Still registered at the old path, as the app leaves it.
+            println!("6 rename: {:?}", std::fs::rename(&from, &to));
+            println!(
+                "6 registered after renaming: {:?}",
+                cloud_files::registered()
+                    .unwrap()
+                    .into_iter()
+                    .find(|(root, _)| *root == id)
+            );
+            println!(
+                "6 register at the new path: {:?}",
+                cloud_files::register(&info(&to))
+            );
+            let _connection = cloud_files::connect(&to, Arc::new(MadeUp)).unwrap();
+            for name in ["kept.txt", "later.txt", "Docs/inside.txt", "mine.txt"] {
+                let path = to.join(name);
+                println!("7 after: {name} {:?}", cloud_files::state(&path));
+                if cloud_files::state(&path).is_ok_and(|state| state.placeholder) {
+                    println!("7 hydrate {name}: {:?}", cloud_files::hydrate(&path));
+                }
+                match std::fs::read(&path) {
+                    Ok(bytes) => println!(
+                        "8 read {name}: {} bytes, starts {:?}",
+                        bytes.len(),
+                        String::from_utf8_lossy(&bytes[..bytes.len().min(12)])
+                    ),
+                    Err(err) => println!("8 read {name}: {err}"),
+                }
+            }
+            println!(
+                "9 registered: {:?}",
+                cloud_files::registered()
+                    .unwrap()
+                    .into_iter()
+                    .find(|(root, _)| *root == id)
+            );
+            drop(_connection);
+            cloud_files::unregister(&id).unwrap();
+            let _ = std::fs::remove_dir_all(&to);
+        }
         _ => println!(
-            "try-root register <folder> | run <folder> [seconds] | state <path> | list | unregister"
+            "try-root register <folder> | run <folder> [seconds] | state <path> | list | unregister | rename <folder> <new folder>"
         ),
     }
 }

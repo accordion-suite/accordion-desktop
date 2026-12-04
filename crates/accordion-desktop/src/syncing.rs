@@ -354,6 +354,121 @@ impl App {
         })
     }
 
+    /// Renames an account, and its folder with it, so the two always
+    /// match: the folder keeps its place and only its name changes, so
+    /// nothing is copied or synced again. If the folder can't be renamed,
+    /// such as while a program has a file in it open, the account keeps
+    /// its old name too.
+    pub async fn rename(self: &Arc<Self>, id: &str, name: &str) -> Result<AccountView, String> {
+        let name = name.trim();
+        let Some(account) = self.account(id) else {
+            return Err("That account isn't on this computer anymore.".into());
+        };
+        if account.name == name {
+            return self
+                .view(id)
+                .ok_or_else(|| "That account isn't on this computer anymore.".into());
+        }
+        let folder = accounts::folder_for(name);
+        // A name that differs only in capitals is the same folder to
+        // Windows and macOS, and renaming it changes only the capitals.
+        let same_folder = folder.to_string_lossy().to_lowercase()
+            == account.folder.to_string_lossy().to_lowercase();
+        if !same_folder && std::fs::symlink_metadata(&folder).is_ok() {
+            return Err(format!(
+                "There's already a folder named {} in your user folder. Choose another name, \
+                 or move that folder first.",
+                folder.file_name().unwrap_or_default().to_string_lossy()
+            ));
+        }
+        let running = {
+            let mut inner = self.inner();
+            // Until an account has started, its sync could still make the
+            // folder under its old name.
+            if !inner.running.contains_key(id)
+                && inner
+                    .status
+                    .get(id)
+                    .is_some_and(|status| status.state == "starting")
+            {
+                return Err(format!(
+                    "Accordion is still starting {}. Try again in a moment.",
+                    account.name
+                ));
+            }
+            // Starting again, as far as the window and another rename are
+            // concerned, until the account restarts under its new name.
+            if let Some(status) = inner.status.get_mut(id) {
+                status.state = "starting";
+            }
+            inner.running.remove(id)
+        };
+        self.changed();
+        // The sync stops before the folder moves, so nothing writes to it
+        // under its old name meanwhile.
+        if let Some(mut running) = running {
+            running.task.abort();
+            let _ = (&mut running.task).await;
+        }
+        // On Windows the folder stays registered with File Explorer while
+        // it's renamed: unregistering it would delete every placeholder.
+        // Starting the account registers it again at its new path, which
+        // moves the registration, and the placeholders work as before.
+        if let Err(err) = rename_folder(&account.folder, &folder).await {
+            self.start(account.clone());
+            let folder_name = account
+                .folder
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy();
+            return Err(if err.kind() == std::io::ErrorKind::PermissionDenied {
+                format!(
+                    "{} keeps its name, since a program is using something in the folder \
+                     {folder_name}. Close that program, then try again.",
+                    account.name
+                )
+            } else {
+                format!(
+                    "{} keeps its name, since Accordion couldn't rename the folder \
+                     {folder_name} ({err}).",
+                    account.name
+                )
+            });
+        }
+        let renamed = Account {
+            name: name.to_owned(),
+            folder: folder.clone(),
+            ..account.clone()
+        };
+        let saved = {
+            let mut inner = self.inner();
+            let before = inner.accounts.clone();
+            for each in &mut inner.accounts {
+                if each.id == id {
+                    *each = renamed.clone();
+                }
+            }
+            let saved = accounts::save(&inner.accounts);
+            if saved.is_err() {
+                inner.accounts = before;
+            }
+            saved
+        };
+        if let Err(err) = saved {
+            // The folder goes back, so it still matches the saved name.
+            let _ = rename_folder(&folder, &account.folder).await;
+            self.start(account);
+            return Err(err);
+        }
+        self.start(renamed);
+        self.view(id)
+            .ok_or_else(|| "That account isn't on this computer anymore.".into())
+    }
+
+    fn view(&self, id: &str) -> Option<AccountView> {
+        self.views().into_iter().find(|view| view.account.id == id)
+    }
+
     /// Stops syncing an account, signs this computer out of it, and
     /// forgets it. Its files that are on this computer stay.
     pub async fn remove(&self, id: &str) -> Result<(), String> {
@@ -391,6 +506,26 @@ impl App {
         let _ = std::fs::remove_file(accounts::state_path(&account));
         self.changed();
         Ok(())
+    }
+}
+
+/// Renames an account's folder in place. A folder that's gone, such as one
+/// the person deleted, is fine: starting the account makes it again. Search
+/// or antivirus often hold a file for a moment, so it tries a few times.
+async fn rename_folder(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound && !from.exists() => {
+                return Ok(());
+            }
+            Err(err) if tries == 4 => return Err(err),
+            Err(_) => {
+                tries += 1;
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+        }
     }
 }
 

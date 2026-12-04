@@ -59,6 +59,7 @@ fn main() {
             use_code,
             use_setup,
             remove,
+            rename,
             open_folder,
             open_in_browser,
             open_app,
@@ -183,6 +184,11 @@ fn suggested_name(state: State<'_, Arc<App>>) -> String {
 }
 
 fn check_name(state: &App, name: &str) -> Result<(), String> {
+    check_name_except(state, name, None)
+}
+
+/// Checks a name, leaving out the account `except`, which is being renamed.
+fn check_name_except(state: &App, name: &str, except: Option<&str>) -> Result<(), String> {
     let name = name.trim();
     if name.is_empty() {
         return Err("Enter a name for this account, such as Home or Work.".into());
@@ -190,11 +196,9 @@ fn check_name(state: &App, name: &str) -> Result<(), String> {
     if name.contains(['<', '>', ':', '"', '/', '\\', '|', '?', '*']) {
         return Err("A name can't have any of these: < > : \" / \\ | ? *".into());
     }
-    if state
-        .accounts()
-        .iter()
-        .any(|account| account.name.eq_ignore_ascii_case(name))
-    {
+    if state.accounts().iter().any(|account| {
+        Some(account.id.as_str()) != except && account.name.eq_ignore_ascii_case(name)
+    }) {
         return Err(format!(
             "There's already an account named {name}. Choose another name."
         ));
@@ -325,6 +329,17 @@ fn with_scheme(server: &str) -> String {
 #[tauri::command]
 async fn remove(state: State<'_, Arc<App>>, id: String) -> Result<(), String> {
     state.remove(&id).await
+}
+
+/// Renames an account, and its folder with it.
+#[tauri::command]
+async fn rename(
+    state: State<'_, Arc<App>>,
+    id: String,
+    name: String,
+) -> Result<AccountView, String> {
+    check_name_except(&state, &name, Some(&id))?;
+    state.rename(&id, &name).await
 }
 
 #[tauri::command]
