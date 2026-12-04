@@ -70,6 +70,7 @@ fn main() {
             allow_deletes,
             bring_back,
             suggested_name,
+            version,
         ])
         .build(tauri::generate_context!())
         .expect("the app starts")
@@ -174,6 +175,12 @@ fn list(state: State<'_, Arc<App>>) -> Vec<AccountView> {
 }
 
 /// The name the add form suggests: "Home" for the first account.
+/// The app's version, which a release's tag must match.
+#[tauri::command]
+fn version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
 #[tauri::command]
 fn suggested_name(state: State<'_, Arc<App>>) -> String {
     if state.accounts().is_empty() {

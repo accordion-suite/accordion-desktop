@@ -144,6 +144,12 @@ p {
   font-size: 0.875rem;
 }
 
+.version {
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
 .browser-note {
   display: grid;
   gap: 8px;

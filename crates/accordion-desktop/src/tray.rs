@@ -110,6 +110,15 @@ fn menu(app: &AppHandle, accounts: &[AccountView]) -> tauri::Result<Menu<tauri::
         )?)?;
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
+    // Grayed out: it's there to read, such as when asked which version
+    // this is.
+    menu.append(&MenuItem::with_id(
+        app,
+        "version",
+        format!("Version {}", env!("CARGO_PKG_VERSION")),
+        false,
+        None::<&str>,
+    )?)?;
     menu.append(&MenuItem::with_id(
         app,
         "show",

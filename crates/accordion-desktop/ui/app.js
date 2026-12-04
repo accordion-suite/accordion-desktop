@@ -529,5 +529,9 @@ document.addEventListener("pointerdown", (event) => {
 window.addEventListener("scroll", () => closeMenu(), true);
 window.addEventListener("resize", () => closeMenu());
 
+invoke("version").then((version) => {
+  $("version").textContent = `Version ${version}`;
+});
+
 listen("changed", refresh);
 refresh();
