@@ -10,7 +10,7 @@ use accordion_sync::{Client, Engine, Error, Reach, State, Via};
 use http_body_util::BodyExt;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{Notify, mpsc, oneshot};
 
 use crate::accounts::{self, Account, Secrets};
 use crate::apps;
@@ -65,9 +65,14 @@ pub struct AccountView {
     pub status: Status,
 }
 
+/// What a pass someone asked for did: how many changes it made, or why
+/// it couldn't sync.
+type Outcome = Result<usize, String>;
+
 /// Asks an account's sync to do something between passes.
 enum Control {
-    SyncNow,
+    /// Syncs straight away, and answers once the pass is done.
+    SyncNow(oneshot::Sender<Outcome>),
     AllowDeletes,
     BringBack,
 }
@@ -278,8 +283,24 @@ impl App {
         self.set_status(id, |status| status.notices.clear());
     }
 
-    pub fn sync_now(&self, id: &str) {
-        self.send(id, Control::SyncNow);
+    /// Syncs an account straight away, and says what the pass did, so the
+    /// window can show it.
+    pub async fn sync_now(&self, id: &str) -> Outcome {
+        let (reply, outcome) = oneshot::channel();
+        self.send(id, Control::SyncNow(reply));
+        // Without an answer, the account isn't syncing, or stopped before
+        // the pass ended, such as for a rename.
+        outcome.await.unwrap_or_else(|_| {
+            let status = self.inner().status.get(id).cloned().unwrap_or_default();
+            Err(match status.state {
+                "starting" => {
+                    "Accordion is still starting this account. Try again in a moment.".into()
+                }
+                _ => status.message.unwrap_or_else(|| {
+                    "Accordion stopped syncing this account before it finished. Try again.".into()
+                }),
+            })
+        })
     }
 
     pub fn allow_deletes(&self, id: &str) {
@@ -591,12 +612,15 @@ async fn keep_in_sync(
     });
     let _stop_following = AbortOnDrop(following.abort_handle());
     let mut failures = 0;
+    // Sync now presses waiting for the pass's outcome.
+    let mut asked = Vec::new();
     // Starting the account registered the tunnel just now.
     let mut renewed = Instant::now();
     loop {
         match engine.sync().await {
             Ok(report) => {
                 failures = 0;
+                answer(&mut asked, &Ok(report.done.len()));
                 let via = match client.via() {
                     Some(Via::Tunnel) => Some("tunnel"),
                     _ => None,
@@ -641,13 +665,14 @@ async fn keep_in_sync(
                 }
             }
             Err(Error::SignedOut) => {
+                let message = format!(
+                    "This computer was signed out of {}. Remove the account, then add it again.",
+                    account.name
+                );
+                answer(&mut asked, &Err(message.clone()));
                 app.set_status(&id, |status| {
                     status.state = "signed_out";
-                    status.message = Some(format!(
-                        "This computer was signed out of {}. Remove the account, then add it \
-                         again.",
-                        account.name
-                    ));
+                    status.message = Some(message);
                 });
                 return;
             }
@@ -655,8 +680,17 @@ async fn keep_in_sync(
                 failures += 1;
                 // One failure is often a connection that just ended, so
                 // try again soon before saying the server can't be reached.
+                // A Sync now press hears after that try.
                 if failures == 1 {
-                    if !wait(&mut engine, &mut controls, &changed, QUICK_RETRY).await {
+                    if !wait(
+                        &mut engine,
+                        &mut controls,
+                        &mut asked,
+                        &changed,
+                        QUICK_RETRY,
+                    )
+                    .await
+                    {
                         return;
                     }
                     continue;
@@ -667,25 +701,36 @@ async fn keep_in_sync(
                 } else {
                     ""
                 };
+                let message = format!("{err}{away} Accordion tries again every 30 seconds.");
+                answer(&mut asked, &Err(message.clone()));
                 app.set_status(&id, |status| {
                     status.state = "offline";
-                    status.message = Some(format!(
-                        "{err}{away} Accordion tries again every 30 seconds."
-                    ));
+                    status.message = Some(message);
                 });
-                wait(&mut engine, &mut controls, &changed, RETRY).await;
+                if !wait(&mut engine, &mut controls, &mut asked, &changed, RETRY).await {
+                    return;
+                }
                 continue;
             }
             Err(err) => {
+                answer(&mut asked, &Err(err.to_string()));
                 app.set_status(&id, |status| {
                     status.state = "problem";
                     status.message = Some(err.to_string());
                 });
             }
         }
-        if !wait(&mut engine, &mut controls, &changed, EVERY).await {
+        if !wait(&mut engine, &mut controls, &mut asked, &changed, EVERY).await {
             return;
         }
+    }
+}
+
+/// Tells everyone who pressed Sync now what the pass did.
+fn answer(asked: &mut Vec<oneshot::Sender<Outcome>>, outcome: &Outcome) {
+    for reply in asked.drain(..) {
+        // The window may have closed meanwhile.
+        let _ = reply.send(outcome.clone());
     }
 }
 
@@ -694,13 +739,14 @@ async fn keep_in_sync(
 async fn wait(
     engine: &mut Engine,
     controls: &mut mpsc::UnboundedReceiver<Control>,
+    asked: &mut Vec<oneshot::Sender<Outcome>>,
     changed: &Notify,
     every: Duration,
 ) -> bool {
     tokio::select! {
         control = controls.recv() => match control {
             None => return false,
-            Some(Control::SyncNow) => {}
+            Some(Control::SyncNow(reply)) => asked.push(reply),
             Some(Control::AllowDeletes) => engine.allow_deletes = true,
             Some(Control::BringBack) => {
                 let _ = engine.bring_back();

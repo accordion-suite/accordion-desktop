@@ -56,6 +56,12 @@ let drawn = "";
 // Accounts whose Recent changes are expanded, which stay expanded when the
 // window redraws.
 const expanded = new Set();
+// Accounts syncing because the person selected Sync now, and what each
+// one's last Sync now did, as {text, error}.
+const syncing = new Set();
+const synced = new Map();
+// How long Syncing… shows at least, so a quick pass is still seen.
+const SYNCING_AT_LEAST = 600;
 
 function element(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -202,6 +208,46 @@ function menuKey(event) {
   }
 }
 
+/** Syncs an account straight away, and says on its card what that did. */
+async function syncNow(id) {
+  if (syncing.has(id)) return;
+  syncing.add(id);
+  synced.delete(id);
+  render();
+  const [outcome] = await Promise.allSettled([
+    invoke("sync_now", { id }),
+    new Promise((done) => setTimeout(done, SYNCING_AT_LEAST)),
+  ]);
+  const at = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (outcome.status === "fulfilled") {
+    const changes = outcome.value;
+    synced.set(id, {
+      text:
+        changes === 0
+          ? `Checked at ${at}. Everything was already up to date.`
+          : `Synced ${changes} ${changes === 1 ? "change" : "changes"} at ${at}.`,
+    });
+  } else {
+    synced.set(id, { text: `Couldn't sync at ${at}.`, error: errorText(outcome.reason) });
+  }
+  syncing.delete(id);
+  $("announce").textContent = "";
+  render();
+  const result = synced.get(id);
+  // Screen readers hear the outcome from a region that stays on the page,
+  // since the cards are drawn again.
+  $("announce").textContent = [result.text, result.error].filter(Boolean).join(" ");
+}
+
+/** The line under an account's buttons saying what Sync now did. An error
+ * the card already shows isn't said twice. */
+function syncedLine(view) {
+  const result = synced.get(view.id);
+  if (!result) return null;
+  const error = result.error && result.error !== view.status.message ? ` ${result.error}` : "";
+  return element("p", { class: result.error ? "error" : "hint" }, result.text + error);
+}
+
 function errorText(error) {
   return typeof error === "string" ? error : "Something went wrong. Try again.";
 }
@@ -280,12 +326,20 @@ function card(view) {
       appsButton(view),
       element(
         "button",
-        { type: "button", class: "secondary", "data-key": `${view.id}:sync`, onclick: () => invoke("sync_now", { id: view.id }) },
-        "Sync now",
+        {
+          type: "button",
+          class: "secondary",
+          "data-key": `${view.id}:sync`,
+          // Not disabled, so keyboard focus stays on it.
+          ...(syncing.has(view.id) ? { "aria-disabled": "true" } : {}),
+          onclick: () => syncNow(view.id),
+        },
+        syncing.has(view.id) ? "Syncing…" : "Sync now",
       ),
       element("button", { type: "button", class: "quiet", "data-key": `${view.id}:rename`, onclick: () => showRename(view) }, "Rename"),
       element("button", { type: "button", class: "quiet", "data-key": `${view.id}:remove`, onclick: () => confirmRemove(view) }, "Remove"),
     ),
+    syncedLine(view),
     status.recent.length > 0 &&
       element(
         "details",
@@ -304,7 +358,7 @@ function card(view) {
 
 function render() {
   $("loading").hidden = true;
-  const now = JSON.stringify(accounts);
+  const now = JSON.stringify([accounts, [...syncing], [...synced]]);
   if (now !== drawn) {
     drawn = now;
     // Keyboard focus stays on the same button, such as Sync now.

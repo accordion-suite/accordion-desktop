@@ -381,9 +381,12 @@ async fn allow_browser(state: State<'_, Arc<App>>) -> Result<(), String> {
         .map_err(|err| err.to_string())?
 }
 
+/// Syncs an account straight away, and answers with how many changes the
+/// pass made.
 #[tauri::command]
-fn sync_now(state: State<'_, Arc<App>>, id: String) {
-    state.sync_now(&id);
+async fn sync_now(state: State<'_, Arc<App>>, id: String) -> Result<usize, String> {
+    let app = Arc::clone(&state);
+    app.sync_now(&id).await
 }
 
 #[tauri::command]
