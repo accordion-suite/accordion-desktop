@@ -23,7 +23,7 @@ dependencies = [
 [[package]]
 name = "accordion-sync"
 version = "0.1.0"
-source = "git+https://github.com/accordion-suite/accordion-core#30fd30f185e6af54be57470d8f16b42fbc42d902"
+source = "git+https://github.com/accordion-suite/accordion-core#b742b3af1845051fe6a64e8921f641a2a144d708"
 dependencies = [
  "base64 0.23.1",
  "bytes",
