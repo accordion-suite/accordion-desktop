@@ -38,13 +38,14 @@ impl Note {
     }
 }
 
-/// Why the setting doesn't point at the proxy.
+/// Why the setting doesn't point at the proxy. Linux has no setting, and
+/// only macOS's needs allowing.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub enum Problem {
     /// The computer has a proxy or a script of its own.
     LeftAlone,
     /// Changing the setting needs an admin's password, which the person
     /// hasn't given yet (macOS).
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     NotAllowed,
 }
 
