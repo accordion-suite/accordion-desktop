@@ -696,12 +696,11 @@ async fn keep_in_sync(
                     continue;
                 }
                 let away = if client.has_tunnel() {
-                    " If you're away from home, the network you're on may be blocking \
-                     Accordion's tunnel."
+                    " If you're away from home, this network may be blocking Accordion."
                 } else {
                     ""
                 };
-                let message = format!("{err}{away} Accordion tries again every 30 seconds.");
+                let message = format!("{err}{away} Trying again every 30 seconds.");
                 answer(&mut asked, &Err(message.clone()));
                 app.set_status(&id, |status| {
                     status.state = "offline";

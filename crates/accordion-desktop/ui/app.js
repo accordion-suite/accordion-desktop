@@ -224,7 +224,7 @@ async function syncNow(id) {
     synced.set(id, {
       text:
         changes === 0
-          ? `Checked at ${at}. Everything was already up to date.`
+          ? `Checked at ${at}. Already up to date.`
           : `Synced ${changes} ${changes === 1 ? "change" : "changes"} at ${at}.`,
     });
   } else {
@@ -276,8 +276,7 @@ function card(view) {
         element(
           "p",
           {},
-          `You deleted ${status.paused_deletes} items here, so Accordion is waiting before it ` +
-            "deletes them in Accordion too. Nothing in Accordion was deleted.",
+          `You deleted ${status.paused_deletes} items here. They stay in Accordion until you choose.`,
         ),
         element(
           "div",
@@ -418,8 +417,7 @@ function updateNameHint() {
 }
 
 const SIGN_IN_WAITING =
-  "Your browser opened Accordion's sign-in page. Sign in there, then select Allow. " +
-  "This window updates when you're done.";
+  "Your browser opened Accordion. Sign in there, then select Allow.";
 
 /** Swaps the form for the card that waits for the browser. */
 function showWaiting(text) {
@@ -446,7 +444,7 @@ async function add(event) {
     return;
   }
   if (byCode && !code) {
-    $("add-error").textContent = "Paste the setup your admin sent you, or enter a code from Accordion.";
+    $("add-error").textContent = "Paste the setup or code you were given.";
     $("code").focus();
     return;
   }
@@ -458,8 +456,7 @@ async function add(event) {
       // A setup an admin made for this computer signs in through the browser.
       showWaiting(
         /[?&]welcome=/.test(code)
-          ? "Your browser opened Accordion. Choose your password there, then select Allow. " +
-              "This window updates when you're done."
+          ? "Your browser opened Accordion. Choose your password there, then select Allow."
           : SIGN_IN_WAITING,
       );
       await invoke("use_setup", { server, code, name });
@@ -501,9 +498,7 @@ function showRename(view) {
 
 function updateRenameHint() {
   const name = $("rename-name").value.trim();
-  $("rename-hint").textContent = MAC
-    ? `Its folder in your home folder is renamed ${folderName(name)} too.`
-    : `Its folder is renamed ${folderName(name)} too, in File Explorer and in your user folder.`;
+  $("rename-hint").textContent = `Its folder is renamed ${folderName(name)} too.`;
 }
 
 async function rename(event) {
@@ -531,11 +526,9 @@ function confirmRemove(view) {
   const dialog = $("remove-dialog");
   $("remove-title").textContent = `Remove ${view.name} from this computer?`;
   $("remove-body").textContent = MAC
-    ? `This Mac stops syncing ${view.name} and signs out of it. The files stay in ` +
-      `${view.folder} on this Mac, and in Accordion. Changes no longer sync either way.`
-    : `This computer stops syncing ${view.name} and signs out of it. Files you kept on this ` +
-      `computer stay in ${view.folder}. Files that are only in Accordion go from this computer, ` +
-      "and stay in Accordion.";
+    ? `This Mac stops syncing ${view.name}. The files stay in ${view.folder} and in Accordion.`
+    : `This computer stops syncing ${view.name}. Downloaded files stay in ${view.folder}, ` +
+      "and everything stays in Accordion.";
   dialog.returnValue = "";
   dialog.onclose = async () => {
     if (dialog.returnValue !== "remove") return;
@@ -593,7 +586,7 @@ $("browser-allow").addEventListener("click", async () => {
 
 if (MAC) {
   $("add-hint").textContent =
-    "Your Drive files are kept on this Mac in a folder of their own, so it needs room for all of them.";
+    "This Mac keeps a full copy of your Drive files, so it needs room for all of them.";
 }
 
 $("apps-menu").addEventListener("keydown", menuKey);

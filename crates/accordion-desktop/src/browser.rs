@@ -142,14 +142,13 @@ impl Browser {
         *self.note_mut() = match setting::point_at(proxy) {
             Ok(()) => None,
             Err(Problem::LeftAlone) => Some(Note::plain(
-                "This computer already has a proxy setting, so Accordion left it as it is. Away \
-                 from home, your browser needs the WireGuard app to reach Accordion. Your files \
-                 sync either way."
+                "This computer already has a proxy setting, so Accordion left it alone. Your \
+                 browser may not reach Accordion away from home, but your files still sync."
                     .into(),
             )),
             Err(Problem::NotAllowed) => Some(Note {
-                text: "To open Accordion in your browser away from home, allow Accordion to \
-                       change this Mac's proxy setting. macOS asks for your password once."
+                text: "To use Accordion in your browser away from home, allow it to change \
+                       this Mac's proxy setting. macOS asks for your password once."
                     .into(),
                 allow: true,
             }),
