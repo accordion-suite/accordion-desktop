@@ -81,7 +81,7 @@ cargo run -p cloud-files --example try-root -- unregister
 
 ## Releases
 
-Pushing a version tag builds the Windows installer and the macOS disk image on GitHub's runners, and drafts a pre-release with both (`.github/workflows/release.yml`). The first alphas aren't signed, so Windows warns before the installer runs, and macOS stops the app until it's allowed in **System Settings** > **Privacy & Security**. The release notes walk through both. [Decision 24](https://github.com/accordion-suite/accordion/blob/main/docs/decisions/0024-signing-the-apps.md) explains how signing comes next.
+Pushing a version tag builds the Windows installer and the macOS disk image on GitHub's runners, and drafts a pre-release with both (`.github/workflows/release.yml`). They're named `Accordion-windows-setup.exe` and `Accordion-mac.dmg`, without the version, so `releases/latest/download/` links keep working once releases stop being pre-releases. Until then, the server finds the newest release through GitHub's API for the web app's welcome. The first alphas aren't signed, so Windows warns before the installer runs, and macOS stops the app until it's allowed in **System Settings** > **Privacy & Security**. The release notes walk through both. [Decision 24](https://github.com/accordion-suite/accordion/blob/main/docs/decisions/0024-signing-the-apps.md) explains how signing comes next.
 
 ## License
 

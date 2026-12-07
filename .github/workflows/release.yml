@@ -63,8 +63,10 @@ jobs:
       - name: Collect the release files
         shell: bash
         run: |
+          # Names without the version, so releases/latest/download/ links
+          # keep working from one release to the next.
           mkdir release-files
-          cp target/release/bundle/nsis/*-setup.exe release-files/
+          cp target/release/bundle/nsis/*-setup.exe release-files/Accordion-windows-setup.exe
       - uses: actions/upload-artifact@v7
         with:
           name: windows-files
@@ -96,7 +98,7 @@ jobs:
       - name: Collect the release files
         run: |
           mkdir release-files
-          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg release-files/
+          cp target/universal-apple-darwin/release/bundle/dmg/*.dmg release-files/Accordion-mac.dmg
       - uses: actions/upload-artifact@v7
         with:
           name: macos-files
@@ -128,17 +130,17 @@ jobs:
 
           ## Windows 10 and 11
 
-          Download the `-setup.exe` file. The app keeps your Drive files in File Explorer, and downloads each one when you open it.
+          Download `Accordion-windows-setup.exe`. The app keeps your Drive files in File Explorer, and downloads each one when you open it.
 
           This version isn't signed yet, so Windows warns you before it runs. To install it, open the installer, select **More info**, then **Run anyway**.
 
           ## macOS 11 and later
 
-          Download the `.dmg` file. It works on Intel and Apple silicon Macs. The app lives in the menu bar, and keeps all your Drive files in a folder on your Mac, so the Mac needs room for them.
+          Download `Accordion-mac.dmg`. It works on Intel and Apple silicon Macs. The app lives in the menu bar, and keeps all your Drive files in a folder on your Mac, so the Mac needs room for them.
 
           This version isn't signed by Apple yet, so macOS stops it the first time. To install it:
 
-          1. Open the `.dmg` file, and drag **Accordion** to **Applications**.
+          1. Open `Accordion-mac.dmg`, and drag **Accordion** to **Applications**.
           2. Open **Applications**, and open **Accordion**. macOS says it can't check the app. Select **Done**.
           3. Open **System Settings** > **Privacy & Security**, and scroll down to **Security**.
           4. Beside the line about Accordion, select **Open Anyway**, then **Open Anyway** again, and enter your password.
