@@ -323,13 +323,45 @@ async fn use_setup(
     added
 }
 
-/// An address as typed, such as `ourhome.dedyn.io`, with `https://`.
+/// An address as typed, such as `ourhome.dedyn.io`, with `https://`. A
+/// server on this computer gets `http://`, since no certificate covers
+/// those names and only a development server answers there.
 fn with_scheme(server: &str) -> String {
     let server = server.trim().trim_end_matches('/');
     if server.contains("://") {
-        server.to_owned()
-    } else {
-        format!("https://{server}")
+        return server.to_owned();
+    }
+    let host = match server.strip_prefix('[') {
+        Some(rest) => rest.split(']').next().map(|host| format!("[{host}]")),
+        None => server.split([':', '/']).next().map(str::to_owned),
+    };
+    match host.as_deref() {
+        Some("127.0.0.1" | "localhost" | "[::1]") => format!("http://{server}"),
+        _ => format!("https://{server}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_scheme;
+
+    #[test]
+    fn typed_addresses_get_a_scheme() {
+        assert_eq!(
+            with_scheme(" ourhome.dedyn.io/ "),
+            "https://ourhome.dedyn.io"
+        );
+        assert_eq!(
+            with_scheme("localhost.example"),
+            "https://localhost.example"
+        );
+        assert_eq!(with_scheme("127.0.0.1:8080"), "http://127.0.0.1:8080");
+        assert_eq!(with_scheme("localhost:8080"), "http://localhost:8080");
+        assert_eq!(with_scheme("[::1]:8080"), "http://[::1]:8080");
+        assert_eq!(
+            with_scheme("https://127.0.0.1:8080"),
+            "https://127.0.0.1:8080"
+        );
     }
 }
 
