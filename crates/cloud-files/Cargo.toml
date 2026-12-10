@@ -10,7 +10,7 @@ publish.workspace = true
 # placeholders, and downloading a file's contents when something opens it.
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", features = [
+windows = { version = "0.101.0", features = [
     "Foundation",
     "Foundation_Collections",
     "Storage",
